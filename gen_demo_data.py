@@ -1,10 +1,10 @@
 """Генератор ДЕМО-данных в формате хакатона (Ташкент, суммы в сумах).
 
 Нужен только для разработки и проверки, пока нет настоящих данных.
-Пишет в data_demo/stage1/ (не в data/!) + data_demo/_truth.csv с истинной разметкой
+Пишет в demo/data/stage1/ (раскладка как у ядра, не в data/!) + demo/_truth.csv с истинной разметкой
 внедрённых схем, чтобы можно было посчитать F2 на синтетике.
 
-    python gen_demo_data.py [--root data_demo] [--seed 42]
+    python gen_demo_data.py [--root demo] [--seed 42]
 """
 import argparse
 import os
@@ -21,11 +21,11 @@ CATS = ["Продукты", "Кафе и рестораны", "Транспор�
 CAT_W = np.array([22, 16, 10, 8, 7, 7, 5, 8, 8, 2, 2, 5], float)
 
 
-def main(root="data_demo", seed=42, n_clients=2500, days=40):
+def main(root="demo", seed=42, n_clients=2500, days=60):
     rng = np.random.default_rng(seed)
-    start = pd.Timestamp("2025-10-01")
+    start = pd.Timestamp("2026-08-01")
     end = start + pd.Timedelta(days=days)
-    out = os.path.join(root, "stage1")
+    out = os.path.join(root, "data", "stage1")
     os.makedirs(out, exist_ok=True)
 
     # ---------- мерчанты ----------
@@ -205,11 +205,14 @@ def main(root="data_demo", seed=42, n_clients=2500, days=40):
     df[cols].to_csv(os.path.join(out, "transactions.csv"), index=False)
     pd.DataFrame(clients).to_csv(os.path.join(out, "clients.csv"), index=False)
     pd.DataFrame(merchants).to_csv(os.path.join(out, "merchants.csv"), index=False)
-    comp = pd.DataFrame([dict(complaint_id=f"CMP{i + 1:03d}", client_id=c, text=t, transaction_ids=";".join(id_of[j] for j in ids))
+    # формат как у настоящих жалоб: без ID операций, только клиент, дата и текст
+    ts_of = dict(zip(df["transaction_id"], pd.to_datetime(df["timestamp"])))
+    comp = pd.DataFrame([dict(complaint_id=f"K{i + 1:02d}", client_id=c,
+                              complaint_date=(max(ts_of[id_of[j]] for j in ids).normalize() + pd.Timedelta(days=int(rng.integers(0, 2)))).date(), text=t)
                          for i, (c, ids, t) in enumerate(complaints)])
     comp.to_csv(os.path.join(out, "complaints.csv"), index=False)
+    n_c = sum(len(ids) for _, ids, _ in complaints)
     df[["transaction_id", "_fraud", "_scheme"]].rename(columns={"_fraud": "is_fraud_true", "_scheme": "scheme"}).to_csv(os.path.join(root, "_truth.csv"), index=False)
-    n_c = sum(len(x.split(";")) for x in comp.transaction_ids)
     print(f"demo: {len(df)} tx, fraud {df._fraud.sum()} ({df._fraud.mean():.2%}), complaints {len(comp)} / {n_c} tx -> {out}")
 
 
@@ -220,7 +223,7 @@ def _hour_p():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", default="data_demo")
+    ap.add_argument("--root", default="demo")
     ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
     main(a.root, a.seed)

@@ -17,3 +17,8 @@ llm_cache.jsonl
 llm_stage*.csv
 detective_stage*.json
 team_*_stage*.csv
+_team_src/
+antifraud_team.zip
+demo/
+*_core_backup.csv
+anomaly_stage*.json

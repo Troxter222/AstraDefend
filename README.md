@@ -1,57 +1,59 @@
 # AstraDefend — антифрод с ИИ (IHL Hackathon 2026)
 
-Каждой операции присваивается уровень риска «Лёгкий / Простой / Подозрительный». Для «Подозрительного» `is_fraud = 1`. К каждой операции есть объяснение от ИИ, а оператор получает «Оповещение в Click».
+`is_fraud` считает **ядро команды `antifraud_core.py`**: граф дропов, профиль клиента, жизненный цикл мерчантов. Ядро проверено на настоящих данных. Всё остальное — адаптер, ИИ, интерфейс оповещений Click — читает выходы ядра и логику ядра не меняет.
 
-## Быстрый старт
-
-```bash
-pip install -r requirements.txt
-python antifraud.py --stage 1 --team alpha     # -> team_alpha_stage1.csv  (~10 с)
-python -m pytest -q tests                      # жалобы 26/26, доля флагов, этап 2, LLM, API
-python -m uvicorn server:app --port 8000       # -> http://localhost:8000
-```
-
-Всё сразу: `./run_all.sh` (Linux/macOS) или `.\run_all.ps1 -Stage 2 -Team alpha` (Windows).
-
-**Данные.** Положите CSV хакатона в `data/stage1/` и `data/stage2/`. Пока их нет, `python gen_demo_data.py` создаёт демо-данные в том же формате в `data_demo/`. Детектор берёт их автоматически, но только если папки `data/stage1` нет.
-
-## Этап 2 (без правок кода)
+## Одной командой
 
 ```bash
-python antifraud.py --stage 2 --team alpha     # история stage1 подтягивается автоматически
-python llm_batch.py --stage 2                  # ИИ-разбор «Подозрительных» и «Простых» (кэш llm_cache.jsonl)
-python make_zip.py --team alpha --stage 2      # финальный архив
+STAGE=1 TEAM=alpha ./run_all.sh                 # Linux/macOS
+.\run_all.ps1 -Stage 1 -Team alpha              # Windows
 ```
 
-Проверка на новых данных: `python make_fake_stage2.py && python antifraud.py --stage 2 --root data_fake --out out_fake`. Скрипт берёт последние 3 недели stage1, сдвигает их на +21 день и меняет ID операций.
+Порядок шагов:
+1. зависимости;
+2. ядро → `team_<TEAM>_stage<N>.csv`;
+3. тест жалоб;
+4. шлюз аномалий;
+5. LLM-разбор;
+6. ИИ-детектив;
+7. сервер на http://localhost:8000.
+
+Флаги: `NO_ANOMALY=1` / `-NoAnomaly` (не применять детектор аномалий), `NO_SERVER=1` / `-NoServer`.
+
+**Данные:** `data/stage1/`, `data/stage2/` (`transactions.csv`, `clients.csv`, `merchants.csv`), жалобы — в `data/stage1/complaints.csv` или `./complaints.csv`. Если `data/stage1` нет, всё запускается на демо-данных `demo/` (`python gen_demo_data.py`). **Демо-результаты не для сдачи.**
+
+## По шагам
+
+```bash
+python run_detector.py --stage 2 --team alpha    # = antifraud_core.run(2, "alpha", "."); история stage1 подтягивается
+python -m pytest -q tests                        # жалобы (10/10 в окне [дата−4 дня; дата+1 день]), доля ≤1.5%, этап 2, LLM, API
+python anomaly_gate.py --stage 2 --team alpha --apply
+python llm_batch.py --stage 2                    # ИИ-разбор «Подозрительных» и «Простых» (кэш llm_cache.jsonl)
+python -m uvicorn server:app --port 8000
+python make_zip.py --team alpha --stage 2        # финальный архив
+```
 
 ## Как устроено
 
 | Слой | Файл | Что делает |
 |---|---|---|
-| Признаки клиента | `antifraud.py: features` | норма суммы (медиана), новые контрагенты, ночь, сессия за 1 ч, новые получатели за 6 ч, расстояние от «дома», доля быстро пересылаемых денег у получателя |
-| Граф дропов | `antifraud.py: mule_graph` | дроп 1-го уровня получает ≥5× нормы от ≥3 **новых** отправителей и пересылает ≥70% каждого перевода за 3 ч; дальше дроп 2-го уровня и мерчант обнала |
-| Правила | `antifraud.py: score` | to_mule, mule_out, cashout, scam_shop, card_test, fail_split, structuring, mimicry, takeover, night_big, new_cat_big, same_attack |
-| Аномалии | `antifraud.py: anomaly_points` | IsolationForest по признакам клиента даёт +1…1.5 балла (для схем, которых не было в этапе 1) |
-| ИИ | `llm_explain.py`, `llm_batch.py` | LLM (OpenAI-совместимый API) выдаёт уровень и 1–2 фразы объяснения. Итог = max(правила, LLM), но LLM может только повысить уровень и только с явной причиной. **`is_fraud` считается только по правилам** |
-| ИИ-детектив | `llm_detective.py` | читает жалобы и предлагает новые правила, каждое сразу проверяется на данных |
-| API и веб | `server.py`, `web/index.html` | живая лента (SSE), красные алерты со звуком, push «Это были вы?», путь денег, сеть дропов, карта, таймлайн, журнал Click |
+| **Ядро (is_fraud)** | `antifraud_core.py` | правила to_mule, mule_out, cashout, scam_shop, card_test, fail_split, night_big, takeover, structuring, mimicry, new_cat_big, same_attack. Score ≥3 → «Подозрительный», ≥1.5 → «Простой» |
+| Запуск ядра | `run_detector.py` | только выбирает корень данных (`.` или `demo`) |
+| Адаптер | `core_adapter.py` | `c_med`→`cli_med`, `mcat`→`category`, координаты мерчантов; признаки для экрана и LLM: операций за час, новых получателей за 6 ч, скорость пересылки у получателя. Окна жалоб |
+| Аномалии | `anomaly_gate.py` | IsolationForest даёт +1 балл к score ядра для 0.5% самых аномальных операций с суммой ≥3× нормы. **Применяется только если** доля флагов ≤1.5% и у всех 10 клиентов из жалоб есть флаг в окне. Иначе выходы ядра не меняются. При применении делается бэкап `*_core_backup.csv`, отчёт пишется в `anomaly_stageN.json` |
+| ИИ | `llm_explain.py`, `llm_batch.py` | уровень и 1–2 фразы объяснения. LLM может только повысить уровень и только с причиной; `is_fraud` от LLM не зависит |
+| ИИ-детектив | `llm_detective.py` | по жалобам предлагает новые правила и проверяет их на данных |
+| API и веб | `server.py`, `web/index.html` | живая лента (SSE), красные алерты со звуком, push «Это были вы?», путь денег, сеть дропов, карта, таймлайн жалобы, журнал Click |
 | Запасной UI | `app.py` | `streamlit run app.py` |
-
-Пороги по времени относительные: прогрев «нового контрагента» = доля окна данных или ≥10 прошлых операций. Скам-магазин определяется по сроку жизни в данных, а не по календарной дате. ID в логике не захардкожены.
 
 ## Переменные окружения
 
 | Переменная | Зачем |
 |---|---|
-| `LLM_API_KEY`, `LLM_MODEL` (по умолчанию `gpt-4o-mini`), `LLM_BASE_URL` | ИИ-объяснения; без ключа объяснения берутся из правил |
-| `CLICK_WEBHOOK_URL` | куда POST-ом отправлять оповещения. Для демо: `http://localhost:8000/api/click/mock` |
-| `AF_STAGE`, `AF_OUT`, `AF_ROOT` | какой этап показывать в UI и где лежат файлы |
+| `LLM_API_KEY`, `LLM_MODEL` (по умолчанию `gpt-4o-mini`), `LLM_BASE_URL` | ИИ-объяснения; без ключа — объяснения ядра |
+| `CLICK_WEBHOOK_URL` | POST оповещений; для демо: `http://localhost:8000/api/click/mock` |
+| `AF_OUT`, `AF_STAGE` | корень с выходами ядра и этап для UI |
 
-## API
+Диплинки для демо: `/#graph`, `/#map`, `/#complaints`, `/#detective`, `/#tx=<id>`, `/?autostart=1&start=2026-10-09T18:00`.
 
-`GET /api/stats` · `GET /api/transactions?risk=&rule=&q=&page=` · `GET /api/tx/{id}` (история клиента, ИИ-объяснение, путь денег) · `GET /api/stream?speed=&start=&limit=` (SSE) · `POST /api/click/alert` · `GET /api/click/alerts` · `GET /api/graph` · `GET /api/map` · `GET /api/timeline/{client}` · `GET /api/complaints` · `GET|POST /api/detective`
-
-Диплинки для демо: `/#graph`, `/#map`, `/#complaints`, `/#detective`, `/#tx=<id>`, `/?autostart=1&start=2025-11-05T18:00`.
-
-Фронтенд подгружает Tailwind, Chart.js, vis-network и Leaflet с CDN, а тайлы карты — с OpenStreetMap, поэтому на демо нужен интернет. Детектор и API работают офлайн.
+Фронтенд берёт Tailwind, Chart.js, vis-network и Leaflet с CDN, а тайлы карты — с OpenStreetMap, поэтому на демо нужен интернет. Ядро и API работают офлайн.

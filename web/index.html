@@ -149,7 +149,7 @@
     <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
       <div class="card p-4"><h3 class="font-semibold mb-2">Жалобы клиентов</h3><div id="compList" class="space-y-2 text-sm max-h-[720px] overflow-y-auto scroll"></div></div>
       <div class="card p-4 xl:col-span-2"><h3 class="font-semibold mb-1" id="tlTitle">Таймлайн атаки на клиента</h3>
-        <p class="text-xs text-slate-400 mb-2">Каждая точка — операция клиента; размер — сумма (лог), цвет — уровень риска. Пунктир — норма клиента.</p>
+        <p class="text-xs text-slate-400 mb-2">Каждая точка — операция клиента; размер — сумма (лог), цвет — уровень риска; белый контур — помечено в окне жалобы. Пунктир — норма клиента.</p>
         <canvas id="chTimeline" height="120"></canvas>
         <div id="tlList" class="mt-3 text-sm max-h-[360px] overflow-y-auto scroll"></div></div>
     </div>
@@ -213,7 +213,7 @@ async function loadStats() {
     ['Простых', fmt(s.simple), 'спросить клиента «Это были вы?»', 'text-amber-300'],
     ['Сумма под угрозой', fmt(s.amount_flagged/1e6) + ' млн', `${fmt(s.clients_hit)} клиентов`, 'text-white'],
     ['Сеть дропов', fmt(s.mules), `обнал: ${s.cashout_merchants} · скам-магазинов: ${s.scam_shops}`, 'text-orange-300'],
-    ['Жалобы пойманы', s.complaints ? `${s.complaints_caught}/${s.complaints}` : '—', s.llm.explained ? `ИИ разобрал ${fmt(s.llm.explained)} операций` : 'операций из жалоб клиентов', 'text-emerald-300'],
+    ['Жалобы пойманы', s.complaints ? `${s.complaints_caught}/${s.complaints}` : '—', 'клиентов с флагом в окне жалобы (−4…+1 день)', 'text-emerald-300'],
   ];
   $('#kpis').innerHTML = k.map(([a,b,c,cl]) => `<div class="card p-4"><div class="text-xs text-slate-400">${a}</div><div class="text-2xl font-bold mt-1 ${cl}">${b}</div><div class="text-[11px] text-slate-500 mt-1">${esc(c)}</div></div>`).join('');
   $('#status').innerHTML = `<span class="badge bg-[#1a2747]">этап ${s.stage}</span>
@@ -407,7 +407,7 @@ let tlChart = null;
 async function loadComplaints() {
   const d = await api('/api/complaints');
   $('#compList').innerHTML = d.items.map((c, i) => `<div class="border border-[#1e2a44] rounded-xl p-3 hover:bg-white/5 cursor-pointer" data-i="${i}">
-    <div class="flex items-center gap-2"><b>${esc(c.client_id || '—')}</b><span class="ml-auto badge ${c.caught === c.tx.length ? 'lvl-0' : 'lvl-2'}">поймано ${c.caught}/${c.tx.length}</span></div>
+    <div class="flex items-center gap-2"><b>${esc(c.client_id || '—')}</b><span class="text-xs text-slate-400">${esc(c.complaint_id || '')} · ${esc(c.complaint_date || '')}</span><span class="ml-auto badge ${c.caught ? 'lvl-0' : 'lvl-2'}">${c.caught ? 'помечено ' + c.caught : 'не поймано'}</span></div>${c.reasons && c.reasons.length ? '<div class="mt-1">' + ruleChips(c.reasons.join(',')) + '</div>' : ''}
     <div class="text-slate-300 mt-1">${esc(c.text)}</div></div>`).join('') || '<div class="text-slate-400">Файла жалоб нет для этого этапа.</div>';
   $('#compList').querySelectorAll('[data-i]').forEach(el => el.onclick = () => { const c = d.items[+el.dataset.i]; if (c.client_id) showTimeline(c.client_id, c.tx); });
   if (d.items[0] && d.items[0].client_id) showTimeline(d.items[0].client_id, d.items[0].tx);
@@ -427,7 +427,7 @@ async function showTimeline(client, mark = []) {
       onClick: (e, el) => { if (el[0] && el[0].datasetIndex === 0) openTx(pts[el[0].index].t.transaction_id); }}});
   const items = d.items.filter(t => LV[t.level] > 0 || mark.includes(t.transaction_id));
   $('#tlList').innerHTML = items.map(t => `<div class="flex gap-3 items-start border-l-2 ${LV[t.level] === 2 ? 'border-red-500' : 'border-amber-400'} pl-3 py-1.5 cursor-pointer hover:bg-white/5" data-id="${esc(t.transaction_id)}">
-    <div class="text-xs text-slate-400 w-32">${esc(t.timestamp)}</div><div class="flex-1"><div><b>${fmt(t.amount)}</b> сум · ${t.type === 'p2p' ? '↗ ' + esc(t.recipient_id) : '🛒 ' + esc(t.merchant_id)} ${lvlBadge(t.level)} ${mark.includes(t.transaction_id) ? '<span class="badge bg-white/10">из жалобы</span>' : ''}</div>
+    <div class="text-xs text-slate-400 w-32">${esc(t.timestamp)}</div><div class="flex-1"><div><b>${fmt(t.amount)}</b> сум · ${t.type === 'p2p' ? '↗ ' + esc(t.recipient_id) : '🛒 ' + esc(t.merchant_id)} ${lvlBadge(t.level)} ${mark.includes(t.transaction_id) ? '<span class="badge bg-white/10">окно жалобы</span>' : ''}</div>
     <div class="text-xs text-slate-400">${esc(t.explain_ai)}</div></div></div>`).join('') || '<div class="text-slate-400">подозрительных операций нет</div>';
   $('#tlList').querySelectorAll('[data-id]').forEach(el => el.onclick = () => openTx(el.dataset.id));
 }

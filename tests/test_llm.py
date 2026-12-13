@@ -63,10 +63,11 @@ def test_batch_with_mock(mock_llm, tmp_path, monkeypatch):
     import llm_batch
     rows = []
     for i in range(30):
-        rows.append(dict(transaction_id=f"T{i}", timestamp=f"2025-11-10 0{i % 10}:00:00", client_id=f"C{i % 5}", amount=1e6, status="success",
-                         type="p2p", merchant_id=None, recipient_id="R", category="—", cli_med=5e4, ratio=20, new_cp=True, night=(i % 2 == 0),
-                         sess_n=1, new6h=1, geo_km=0, rcp_fast_fwd=0, score=2.0, reasons="night_big", explain="тест", risk="Простой",
-                         latitude=None, longitude=None, is_fraud=0, stage=2))
+        # формат выходов ядра antifraud_core
+        rows.append(dict(timestamp=f"2026-11-10 0{i % 10}:00:00", transaction_id=f"T{i}", client_id=f"C{i % 5}", amount=1e6, status="success",
+                         type="p2p", merchant_id=None, recipient_id="R", mcat=None, ratio=20, c_med=5e4, new_cp=True, night=(i % 2 == 0),
+                         geo_km=None, rcp_mule=0, snd_mule=0, m_scam=0, m_cashout=0, score=2.0, reasons="night_big", explain="тест",
+                         risk="Простой", is_fraud=0))
     pd.DataFrame(rows).to_csv(tmp_path / "scored_stage2.csv", index=False)
     cache = str(tmp_path / "cache.jsonl")
     df = llm_batch.main(2, str(tmp_path), cache_path=cache)

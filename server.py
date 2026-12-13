@@ -2,8 +2,9 @@
 
     python -m uvicorn server:app --port 8000      ->  http://localhost:8000
 
-env: AF_OUT (папка с scored_stageN.csv, по умолчанию .), AF_STAGE (по умолчанию — максимальный найденный),
-     AF_ROOT (данные, для карты/жалоб), CLICK_WEBHOOK_URL (куда слать оповещения), LLM_* (см. llm_explain.py)
+Источник is_fraud — ядро команды (antifraud_core.py); сервер читает его выходы через core_adapter.py.
+env: AF_OUT (корень с выходами ядра и data/; по умолчанию . если есть данные, иначе demo), AF_STAGE (по умолчанию — максимальный),
+     CLICK_WEBHOOK_URL (куда слать оповещения), LLM_* (см. llm_explain.py)
 """
 import asyncio
 import glob
@@ -20,10 +21,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 
-import antifraud as af
+import core_adapter as A
 import llm_explain as L
 
-OUT = os.environ.get("AF_OUT", ".")
+OUT = A.find_root(os.environ.get("AF_OUT"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALERT_LOG = os.path.join(OUT, "click_alerts_log.jsonl")
 RISK_ORDER = {"Подозрительный": 2, "Простой": 1, "Лёгкий": 0}
@@ -44,9 +45,9 @@ S = {}  # состояние
 def _stage():
     if os.environ.get("AF_STAGE"):
         return int(os.environ["AF_STAGE"])
-    found = [int(re.findall(r"(\d+)", os.path.basename(p))[0]) for p in glob.glob(os.path.join(OUT, "scored_stage*.csv"))]
+    found = A.stages(OUT)
     if not found:
-        raise SystemExit("Нет scored_stage*.csv — сначала: python antifraud.py --stage 1")
+        raise SystemExit(f"Нет {OUT}/scored_stage*.csv — сначала: python run_detector.py --stage 1")
     return max(found)
 
 
@@ -54,13 +55,12 @@ def primary(reasons):
     if not isinstance(reasons, str) or not reasons:
         return ""
     rs = reasons.split(",")
-    return max(rs, key=lambda r: af.RULES.get(r, (0,))[0])
+    return max(rs, key=lambda r: A.RULES.get(r, (0,))[0])
 
 
 def load():
     st = _stage()
-    s = pd.read_csv(os.path.join(OUT, f"scored_stage{st}.csv"), dtype={"transaction_id": str, "client_id": str, "merchant_id": str, "recipient_id": str})
-    s["reasons"] = s.reasons.fillna("")
+    s = A.load_scored(OUT, st)
     s["ts"] = pd.to_datetime(s.timestamp)
     s = s.sort_values("ts").reset_index(drop=True)
     s["scheme"] = s.reasons.map(primary)
@@ -75,23 +75,21 @@ def load():
         if c not in s:
             s[c] = ""
     s["final_level"] = s.final_level.where(s.final_level.astype(str).str.len() > 0, s.risk).fillna(s.risk)
-    mules = _csv(f"mules_stage{st}.csv")
-    prof = _csv(f"merchants_profile_stage{st}.csv", dtype={"merchant_id": str})
-    try:
-        root = af.resolve_root(os.environ.get("AF_ROOT"))
-    except SystemExit:
-        root = None
-    S.update(stage=st, df=s, mules=mules, prof=prof, root=root, idx={t: i for i, t in enumerate(s.transaction_id)},
+    mules = A.load_mules(OUT, st)
+    prof = A.load_merchants(OUT, st)
+    S.update(stage=st, df=s, mules=mules, prof=prof, root=OUT, idx={t: i for i, t in enumerate(s.transaction_id)},
              by_client={c: g.index.to_numpy() for c, g in s.groupby("client_id")},
              mule_level=dict(zip(mules.account, mules.level)) if len(mules) else {},
              cash_m=set(prof.merchant_id[prof.cashout]) if len(prof) else set(),
-             scam_m=set(prof.merchant_id[prof.scam_shop]) if len(prof) else set())
+             scam_m=set(prof.merchant_id[prof.scam_shop]) if len(prof) else set(),
+             complaints=A.complaint_windows(s, OUT, st))
     print(f"[server] stage {st}: {len(s)} операций, флагов {int(s.is_fraud.sum())}, LLM-разбор: {int((s.source == 'llm').sum())}")
 
 
-def _csv(name, **kw):
-    p = os.path.join(OUT, name)
-    return pd.read_csv(p, **kw) if os.path.exists(p) else pd.DataFrame()
+def haversine(lat1, lon1, lat2, lon2):
+    lat1, lon1, lat2, lon2 = map(np.radians, (lat1, lon1, lat2, lon2))
+    a = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * np.arcsin(np.sqrt(a))
 
 
 def rec(r):
@@ -126,17 +124,17 @@ def stats():
     day = s.ts.dt.strftime("%Y-%m-%d")
     by_day = pd.DataFrame({"n": s.groupby(day).size(), "flagged": fl.groupby(day[fl.index]).size(),
                            "simple": s[s.risk == "Простой"].groupby(day[s.risk == "Простой"]).size()}).fillna(0).astype(int)
-    rules = {r: int(s.reasons.str.contains(rf"\b{r}\b").sum()) for r in af.RULES}
+    rules = {r: int(s.reasons.str.contains(rf"\b{r}\b").sum()) for r in A.RULES}
     schemes = fl.scheme.value_counts().to_dict()
-    comp = af.complaint_tx_ids(S["root"], S["stage"], s.transaction_id) if S["root"] else []
+    comp = [c for c in S["complaints"] if c["window_tx"]]  # жалобы, чьё окно попадает в этот этап
     return dict(stage=S["stage"], n=len(s), flagged=int(len(fl)), rate=float(len(fl) / max(len(s), 1)),
                 simple=int((s.risk == "Простой").sum()), light=int((s.risk == "Лёгкий").sum()),
                 amount_flagged=float(fl.amount.sum()), clients_hit=int(fl.client_id.nunique()),
                 mules=int(len(S["mules"])), cashout_merchants=len(S["cash_m"]), scam_shops=len(S["scam_m"]),
-                rules=rules, schemes=schemes, rule_text={k: v[1] for k, v in af.RULES.items()},
+                rules=rules, schemes=schemes, rule_text={k: v[1] for k, v in A.RULES.items()},
                 by_day=[dict(day=k, **v) for k, v in by_day.to_dict("index").items()],
                 by_hour=fl.ts.dt.hour.value_counts().reindex(range(24), fill_value=0).tolist(),
-                complaints=len(comp), complaints_caught=int(s[s.transaction_id.isin(comp)].is_fraud.sum()),
+                complaints=len(comp), complaints_caught=sum(1 for c in comp if c["flagged_tx"]),
                 llm=dict(configured=L.configured(), model=L.MODEL, explained=int((s.source == "llm").sum()),
                          upgraded=int((s.final_level != s.risk).sum())),
                 click_webhook=bool(os.environ.get("CLICK_WEBHOOK_URL")),
@@ -223,7 +221,7 @@ async def tx(tx_id: str, live_llm: bool = True):
     d["client_stats"] = dict(n=int(len(hist)), median=float(r.cli_med), flagged=int(hist.is_fraud.sum()),
                              first=str(hist.ts.min()), last=str(hist.ts.max()))
     d["path"] = money_path(r.to_dict())
-    d["rules_text"] = [dict(rule=x, text=af.RULES[x][1], points=af.RULES[x][0]) for x in r.reasons.split(",") if x in af.RULES]
+    d["rules_text"] = [dict(rule=x, text=A.RULES[x][1], points=A.RULES[x][0]) for x in r.reasons.split(",") if x in A.RULES]
     return d
 
 
@@ -238,24 +236,11 @@ def timeline(client_id: str):
 
 @app.get("/api/complaints")
 def complaints():
-    st, root = S["stage"], S["root"]
-    p = os.path.join(root or "", f"stage{st}", "complaints.csv")
-    if not root or not os.path.exists(p):
-        p = os.path.join(root or "", "stage1", "complaints.csv")
-        if not root or not os.path.exists(p):
-            return dict(items=[])
-    c = pd.read_csv(p, dtype=str).fillna("")
-    s = S["df"]
+    """Жалобы: client_id + дата; смотрим операции клиента в окне [дата−4 дня; дата+1 день]."""
     items = []
-    for _, row in c.iterrows():
-        toks = set(re.findall(r"[A-Za-z0-9_\-]+", " ".join(row.values)))
-        ids = [t for t in toks if t in S["idx"]]
-        cl = next((t for t in toks if t in S["by_client"]), None)
-        if cl is None and ids:
-            cl = s.loc[S["idx"][ids[0]], "client_id"]
-        text = max(row.values, key=len)
-        items.append(dict(raw=row.to_dict(), text=text, client_id=cl, tx=ids,
-                          caught=int(sum(s.loc[S["idx"][t], "is_fraud"] for t in ids))))
+    for c in S["complaints"]:
+        items.append(dict(c, tx=c["flagged_tx"], caught=len(c["flagged_tx"]),
+                          client_id=c["client_id"] if c["client_id"] in S["by_client"] else None))
     return dict(items=items)
 
 
@@ -295,7 +280,7 @@ def map_():
     # «невозможные перемещения»: две офлайн-покупки клиента, между которыми скорость > 300 км/ч
     p = pay.sort_values(["client_id", "ts"])
     prev = p.groupby("client_id")[["latitude", "longitude", "ts", "transaction_id"]].shift()
-    km = af.haversine(prev.latitude, prev.longitude, p.latitude, p.longitude)
+    km = haversine(prev.latitude, prev.longitude, p.latitude, p.longitude)
     hrs = (p.ts - prev.ts).dt.total_seconds() / 3600
     speed = km / hrs.clip(lower=1 / 60)
     bad = p[(km > 100) & (speed > 300)].assign(km=km, speed=speed, plat=prev.latitude, plon=prev.longitude, pts=prev.ts, ptx=prev.transaction_id)
@@ -318,7 +303,7 @@ def detective():
 @app.post("/api/detective/run")
 async def detective_run():
     import llm_detective
-    return await run_in_threadpool(llm_detective.main, S["stage"], S["root"], OUT)
+    return await run_in_threadpool(llm_detective.main, 1 if 1 in A.stages(OUT) else S["stage"], OUT)
 
 
 # ---------------------------------------------------------------- поток (SSE)

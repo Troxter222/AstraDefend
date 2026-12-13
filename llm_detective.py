@@ -1,8 +1,9 @@
 """LLM-«детектив»: читает жалобы + признаки их операций + каталог правил и предлагает гипотезы НОВЫХ правил.
 Каждая гипотеза — безопасное выражение над признаками; мы сразу проверяем её на данных:
-сколько операций она помечает и сколько операций из жалоб покрывает.
+сколько операций она помечает и сколько жалоб покрывает (есть ли совпадение в окне жалобы [дата−4 дня; дата+1 день]).
+Работает поверх выходов ядра antifraud_core (через core_adapter).
 
-    python llm_detective.py --stage 1 [--root data] [--out .]
+    python llm_detective.py --stage 1 [--out .]
 Без LLM_API_KEY — офлайн-детектив: ищет признаки, которые у операций из жалоб встречаются
 в разы чаще, чем в среднем (lift), и предлагает их комбинации.
 """
@@ -14,7 +15,7 @@ import re
 import numpy as np
 import pandas as pd
 
-import antifraud as af
+import core_adapter as A
 import llm_explain as L
 
 FEATS = {  # что доступно гипотезам (колонки scored_stageN.csv + производные)
@@ -22,12 +23,14 @@ FEATS = {  # что доступно гипотезам (колонки scored_s
     "new_cp": "новый контрагент (0/1)", "night": "ночь 0–6 ч (0/1)", "sess_n": "операций клиента за последний час",
     "new6h": "новых получателей p2p за 6 ч", "geo_km": "км от «дома» клиента", "rcp_fast_fwd": "доля быстро пересылаемых денег у получателя",
     "is_p2p": "перевод (0/1)", "is_pay": "оплата (0/1)", "failed": "отказ (0/1)", "online": "онлайн-мерчант (0/1)", "hour": "час суток",
+    "rcp_mule": "получатель — дроп (0/1/2 уровень)", "snd_mule": "отправитель — дроп (0/1/2)", "m_scam": "мерчант — скам-магазин (0/1)",
+    "m_cashout": "мерчант обнала (0/1)",
 }
 SAFE = re.compile(r"^[\sA-Za-z_0-9\.\(\)<>=!&|~+\-*/]+$")
 
 
 def frame(out, stage):
-    s = pd.read_csv(os.path.join(out, f"scored_stage{stage}.csv"), dtype={"transaction_id": str})
+    s = A.load_scored(out, stage)
     s["is_p2p"] = (s.type == "p2p").astype(int)
     s["is_pay"] = (s.type == "payment").astype(int)
     s["failed"] = (s.status != "success").astype(int)
@@ -38,7 +41,7 @@ def frame(out, stage):
     return s
 
 
-def evaluate(s, comp_ids, expr):
+def evaluate(s, windows, expr):
     """Безопасная проверка выражения: только имена признаков, числа и операторы."""
     names = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", expr)) - {"and", "or", "not"}
     if not SAFE.match(expr) or not names <= set(FEATS):
@@ -47,9 +50,10 @@ def evaluate(s, comp_ids, expr):
         m = s.eval(expr.replace("&&", "&").replace("||", "|"), engine="python").astype(bool)
     except Exception as e:
         return dict(ok=False, error=str(e)[:120])
-    comp = s.transaction_id.isin(comp_ids)
-    return dict(ok=True, flags=int(m.sum()), rate=round(float(m.mean()), 5), complaints_hit=int((m & comp).sum()),
-                complaints_total=int(comp.sum()), new_vs_rules=int((m & (s.is_fraud == 0)).sum()))
+    hit_ids = set(s.transaction_id[m])
+    return dict(ok=True, flags=int(m.sum()), rate=round(float(m.mean()), 5),
+                complaints_hit=sum(1 for w in windows if hit_ids & set(w["window_tx"])), complaints_total=len(windows),
+                new_vs_rules=int((m & (s.is_fraud == 0)).sum()))
 
 
 def offline_hypotheses(s, comp):
@@ -76,11 +80,11 @@ def llm_hypotheses(s, comp, complaints_text):
     cs = s[s.transaction_id.isin(comp)]
     cols = ["transaction_id", "timestamp", "type", "status", "amount", "ratio", "new_cp", "night", "sess_n", "new6h", "geo_km", "rcp_fast_fwd", "reasons"]
     base = s[list(FEATS)[:10]].describe().loc[["mean", "50%"]].round(2).to_string()
-    rules = "\n".join(f"- {k}: {v[1]}" for k, v in af.RULES.items())
+    rules = "\n".join(f"- {k}: {v[1]}" for k, v in A.RULES.items())
     prompt = f"""Жалобы клиентов:
 {complaints_text}
 
-Операции из жалоб (признаки и сработавшие правила):
+Операции жалующихся клиентов в окне жалобы (признаки и сработавшие правила):
 {cs[cols].to_string(index=False)[:6000]}
 
 Средние по всем операциям:
@@ -100,12 +104,13 @@ def llm_hypotheses(s, comp, complaints_text):
     return json.loads(r.choices[0].message.content).get("hypotheses", [])
 
 
-def main(stage=1, root=None, out="."):
-    root = af.resolve_root(root)
+def main(stage=1, out=None):
+    out = A.find_root(out)
     s = frame(out, stage)
-    comp = af.complaint_tx_ids(root, stage, s.transaction_id)
-    cp = os.path.join(root, f"stage{stage}", "complaints.csv")
-    ctext = pd.read_csv(cp, dtype=str).fillna("").to_string(index=False)[:4000] if os.path.exists(cp) else "(жалоб нет)"
+    windows = A.complaint_windows(s, out, stage)
+    comp = sorted({t for w in windows for t in w["window_tx"]})
+    cp = A.complaints_path(out, stage)
+    ctext = pd.read_csv(cp, dtype=str).fillna("").to_string(index=False)[:4000] if cp else "(жалоб нет)"
     source = "offline"
     hyps = []
     if L.configured():
@@ -116,7 +121,7 @@ def main(stage=1, root=None, out="."):
     if not hyps:
         hyps = offline_hypotheses(s, comp)
     for h in hyps:
-        h["check"] = evaluate(s, comp, str(h.get("expression", "")))
+        h["check"] = evaluate(s, windows, str(h.get("expression", "")))
     res = dict(stage=stage, source=source, model=L.MODEL if source == "llm" else None, hypotheses=hyps)
     path = os.path.join(out, f"detective_stage{stage}.json")
     with open(path, "w", encoding="utf-8") as f:
@@ -131,7 +136,6 @@ def main(stage=1, root=None, out="."):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", type=int, default=1)
-    ap.add_argument("--root", default=None)
-    ap.add_argument("--out", default=".")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    main(a.stage, a.root, a.out)
+    main(a.stage, a.out)

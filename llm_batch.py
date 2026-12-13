@@ -1,6 +1,7 @@
 """Батч-разбор всех «Подозрительных» и «Простых» операций через LLM.
 
     python llm_batch.py --stage 2 [--out .] [--limit 0] [--concurrency 20]
+Читает выходы ядра (scored_stageN.csv) через core_adapter.
 
 - асинхронно, ≤ --concurrency параллельных запросов, ретраи с экспоненциальной паузой;
 - кэш llm_cache.jsonl по (transaction_id, model) — повторный запуск не тратит деньги;
@@ -17,6 +18,7 @@ import time
 
 import pandas as pd
 
+import core_adapter as A
 import llm_explain as L
 
 CACHE = "llm_cache.jsonl"
@@ -74,9 +76,10 @@ async def run_async(todo, hist_of, concurrency, cache_path):
     return out
 
 
-def main(stage=2, out=".", limit=0, concurrency=20, cache_path=CACHE):
+def main(stage=2, out=None, limit=0, concurrency=20, cache_path=CACHE):
     t0 = time.time()
-    s = pd.read_csv(os.path.join(out, f"scored_stage{stage}.csv"), dtype={"transaction_id": str, "client_id": str})
+    out = A.find_root(out)
+    s = A.load_scored(out, stage)  # выходы ядра antifraud_core через адаптер
     s = s.sort_values("timestamp")
     sel = s[s.risk.isin(L.LEVELS[1:])].sort_values("score", ascending=False)
     if limit:
@@ -113,7 +116,7 @@ def main(stage=2, out=".", limit=0, concurrency=20, cache_path=CACHE):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", type=int, default=2)
-    ap.add_argument("--out", default=".")
+    ap.add_argument("--out", default=None, help="корень с выходами ядра (по умолчанию . или demo)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--concurrency", type=int, default=20)
     a = ap.parse_args()

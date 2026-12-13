@@ -8,22 +8,21 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
-import antifraud as af
+import core_adapter as A
 import llm_explain as L
 
 st.set_page_config(page_title="AstraDefend", page_icon="🛡️", layout="wide")
-OUT = os.environ.get("AF_OUT", ".")
-stages = sorted(int(re.findall(r"\d+", os.path.basename(p))[0]) for p in glob.glob(os.path.join(OUT, "scored_stage*.csv")))
+OUT = A.find_root(os.environ.get("AF_OUT"))  # выходы ядра antifraud_core
+stages = A.stages(OUT)
 if not stages:
-    st.error("Нет scored_stage*.csv — запустите: python antifraud.py --stage 1")
+    st.error("Нет scored_stage*.csv — запустите: python run_detector.py --stage 1")
     st.stop()
 stage = st.sidebar.selectbox("Этап", stages, index=len(stages) - 1)
 
 
 @st.cache_data
 def load(stage):
-    s = pd.read_csv(os.path.join(OUT, f"scored_stage{stage}.csv"), dtype={"transaction_id": str, "client_id": str})
-    s["reasons"] = s.reasons.fillna("")
+    s = A.load_scored(OUT, stage)
     p = os.path.join(OUT, f"llm_stage{stage}.csv")
     if os.path.exists(p):
         s = s.merge(pd.read_csv(p, dtype=str)[["transaction_id", "final_level", "llm_explanation"]], on="transaction_id", how="left")
@@ -70,4 +69,4 @@ with t2:
             st.success("Оповещение отправлено")
         st.dataframe(s[s.client_id == r.client_id][["timestamp", "type", "amount", "merchant_id", "recipient_id", "risk", "reasons"]], width="stretch")
 with t3:
-    st.table(pd.DataFrame([dict(правило=k, баллы=v[0], описание=v[1], срабатываний=int(s.reasons.str.contains(rf"\b{k}\b").sum())) for k, v in af.RULES.items()]))
+    st.table(pd.DataFrame([dict(правило=k, баллы=v[0], описание=v[1], срабатываний=int(s.reasons.str.contains(rf"\b{k}\b").sum())) for k, v in A.RULES.items()]))
