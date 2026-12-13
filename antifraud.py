@@ -391,6 +391,7 @@ def run(stage=1, team="alpha", root=None, off=(), out=".", verbose=True):
     df, acc = features(raw, merchants)
     df, mules_df, prof, rule_counts = score(df, acc, off)
     cur = df[df.stage == stage]
+    rule_counts = {r: int(cur.reasons.str.split(",").apply(lambda x: r in x).sum()) for r in rule_counts}
 
     cur[["transaction_id", "is_fraud"]].to_csv(os.path.join(out, f"team_{team}_stage{stage}.csv"), index=False)
     keep = ["transaction_id", "timestamp", "client_id", "amount", "status", "type", "merchant_id", "recipient_id", "category",
