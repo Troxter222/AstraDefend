@@ -1,0 +1,15 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+# большие производные файлы
+scored_stage*.csv
+mules_stage*.csv
+merchants_profile_stage*.csv
+data_fake/
+out_fake/
+click_alerts_log.jsonl
+# исходные данные хакатона не коммитим
+data/
+data_demo/
+*.zip
