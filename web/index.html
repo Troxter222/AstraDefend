@@ -1,469 +1,281 @@
 <!DOCTYPE html>
-<html lang="ru" class="dark">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AstraDefend — антифрод с ИИ</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<title>AstraDefend</title>
+<link rel="icon" href="data:,">
+<script src="/static/vendor/d3.min.js"></script>
 <style>
-  :root { --bg:#0a0f1c; --card:#111a2e; --line:#1e2a44; --blue:#3b82f6; --red:#ef4444; --amber:#f59e0b; --green:#22c55e; }
-  body { background: radial-gradient(1200px 600px at 10% -10%, #13224a 0%, var(--bg) 55%); color:#e5e9f5; font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
-  .card { background: rgba(17,26,46,.85); border:1px solid var(--line); border-radius: 16px; backdrop-filter: blur(6px); }
-  .tab { padding:.5rem .9rem; border-radius: 10px; color:#9fb0d0; font-weight:500; }
-  .tab.active, .tab:hover { background:#1a2747; color:#fff; }
-  .lvl-2 { background:rgba(239,68,68,.15); color:#fca5a5; border:1px solid rgba(239,68,68,.4); }
-  .lvl-1 { background:rgba(245,158,11,.13); color:#fcd34d; border:1px solid rgba(245,158,11,.35); }
-  .lvl-0 { background:rgba(34,197,94,.1); color:#86efac; border:1px solid rgba(34,197,94,.3); }
-  .badge { font-size:.72rem; padding:.12rem .5rem; border-radius:999px; white-space:nowrap; }
-  .feed-row { animation: slidein .35s ease-out; }
-  @keyframes slidein { from { opacity:0; transform: translateY(-8px);} to {opacity:1; transform:none;} }
-  .alert-card { animation: pop .45s cubic-bezier(.2,1.4,.4,1); border:1px solid rgba(239,68,68,.55); background: linear-gradient(160deg, rgba(127,29,29,.55), rgba(17,26,46,.95) 60%); box-shadow: 0 0 0 1px rgba(239,68,68,.15), 0 10px 40px rgba(239,68,68,.25); }
-  @keyframes pop { 0% {opacity:0; transform: translateX(40px) scale(.96);} 100% {opacity:1; transform:none;} }
-  .pulse-dot { width:8px; height:8px; border-radius:50%; background:var(--red); box-shadow:0 0 0 0 rgba(239,68,68,.7); animation: pulse 1.6s infinite; }
-  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(239,68,68,.7);} 70%{box-shadow:0 0 0 10px rgba(239,68,68,0);} 100%{box-shadow:0 0 0 0 rgba(239,68,68,0);} }
-  .phone { width: 300px; height: 600px; border-radius: 44px; border: 10px solid #1c2233; background: linear-gradient(180deg,#1b2a52,#0d1426); position: relative; overflow:hidden; box-shadow: 0 30px 60px rgba(0,0,0,.5); }
-  .phone .notch { position:absolute; top:0; left:50%; transform:translateX(-50%); width:120px; height:24px; background:#1c2233; border-radius:0 0 16px 16px; }
-  .push { animation: drop .5s cubic-bezier(.2,1.3,.4,1); background: rgba(240,244,255,.96); color:#0f172a; border-radius: 18px; }
-  @keyframes drop { from { transform: translateY(-120%);} to { transform:none; } }
-  .shake { animation: shake .5s; }
-  @keyframes shake { 20%,60%{transform:translateX(-4px);} 40%,80%{transform:translateX(4px);} }
-  .scroll::-webkit-scrollbar { width:8px; } .scroll::-webkit-scrollbar-thumb { background:#24345a; border-radius:8px; }
-  table td, table th { padding:.45rem .6rem; }
-  .vis-net { background: #0c1426; border-radius: 12px; border:1px solid var(--line); }
-  .leaflet-container { background:#0c1426; border-radius: 12px; }
-  .dark-tiles { filter: invert(1) hue-rotate(200deg) brightness(.85) contrast(.9) saturate(.6); }
-  .click-chip { background: rgba(59,130,246,.15); color:#93c5fd; border:1px solid rgba(59,130,246,.4); }
+  :root { --bg:#0B0D12; --red:#FF3B5C; --green:#3DDC97; --blue:#2F80ED; --fg:#E9ECF2; --dim:rgba(233,236,242,.46); --line:rgba(233,236,242,.10);
+          --ease:cubic-bezier(.2,.8,.2,1); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--fg); overflow:hidden;
+    font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* каркас */
+  #brand { position:fixed; top:28px; left:36px; z-index:20; font-weight:600; letter-spacing:.02em; font-size:15px; }
+  #brand span { color:var(--dim); font-weight:400; margin-left:10px; }
+  #topright { position:fixed; top:22px; right:30px; z-index:20; display:flex; gap:18px; align-items:center; font-size:13px; color:var(--dim); }
+  #demoBtn { padding:8px 14px; border-radius:999px; border:1px solid var(--line); color:var(--fg); transition: border-color .3s var(--ease), background .3s; }
+  #demoBtn:hover { border-color:rgba(233,236,242,.3); }
+  #demoBtn.on { border-color:var(--blue); color:#fff; background:rgba(47,128,237,.12); }
+  #nav { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:20; display:flex; flex-direction:column; align-items:center; gap:12px; }
+  #dots { display:flex; gap:12px; }
+  #dots button { width:7px; height:7px; border-radius:50%; background:rgba(233,236,242,.22); transition: transform .4s var(--ease), background .4s; }
+  #dots button.on { background:var(--fg); transform:scale(1.5); }
+  #title { font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
+  #progress { position:fixed; left:0; bottom:0; height:2px; background:var(--blue); width:100%; transform-origin:left; transform:scaleX(0); z-index:20; opacity:.8; }
+
+  .screen { position:fixed; inset:0; opacity:0; transform:scale(.98); pointer-events:none; transition: opacity .7s var(--ease), transform .7s var(--ease); }
+  .screen.active { opacity:1; transform:scale(1); pointer-events:auto; }
+  .headline { position:absolute; left:36px; top:96px; max-width:640px; pointer-events:none; }
+  .headline h1 { font-weight:300; font-size:44px; line-height:1.1; letter-spacing:-.02em; }
+  .headline p { margin-top:14px; color:var(--dim); font-size:16px; line-height:1.5; }
+  .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:15px; text-align:center; line-height:1.6; }
+  .in { opacity:0; transform:translateY(12px); animation: rise .6s var(--ease) forwards; }
+  @keyframes rise { to { opacity:1; transform:none; } }
+
+  /* экран 1 — поток */
+  #flowCanvas { position:absolute; inset:0; width:100%; height:100%; }
+  #counters { position:absolute; top:92px; left:0; right:0; display:flex; justify-content:center; gap:9vw; pointer-events:none; }
+  .counter .v { font-size:clamp(40px, 5.4vw, 84px); font-weight:200; letter-spacing:-.03em; line-height:1; }
+  .counter .l { margin-top:10px; font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
+  .counter.red .v { color:var(--red); } .counter.green .v { color:var(--green); }
+  #alerts { position:absolute; inset:0; pointer-events:none; }
+  .alert { position:absolute; width:340px; padding:16px 18px 16px 20px; background:rgba(11,13,18,.78); backdrop-filter:blur(8px);
+           border-left:2px solid var(--red); opacity:0; transform:translateY(-18px);
+           transition: opacity .55s var(--ease), transform 1.1s var(--ease); }
+  .alert.show { opacity:1; transform:translateY(46px); }
+  .alert.gone { opacity:0; transform:translateY(80px); transition: opacity .7s var(--ease), transform .9s var(--ease); }
+  .alert .k { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--red); }
+  .alert .a { font-size:28px; font-weight:300; margin-top:6px; letter-spacing:-.01em; }
+  .alert .a small { font-size:13px; color:var(--dim); margin-left:4px; }
+  .alert .t { margin-top:10px; font-size:13.5px; line-height:1.5; color:rgba(233,236,242,.86); min-height:40px; }
+  .alert .t::after { content:"▍"; color:var(--red); animation: blink 1s steps(1) infinite; }
+  .alert .t.done::after { content:""; }
+  .alert .r { margin-top:10px; font-size:11px; color:var(--dim); letter-spacing:.06em; }
+  @keyframes blink { 50% { opacity:0; } }
+  #legend1 { position:absolute; left:36px; bottom:30px; font-size:12px; color:var(--dim); display:flex; gap:22px; }
+  #legend1 i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:8px; vertical-align:1px; }
+
+  #toast { position:fixed; right:30px; bottom:30px; z-index:30; padding:14px 18px; border-left:2px solid var(--blue); background:rgba(11,13,18,.9);
+           backdrop-filter:blur(8px); font-size:14px; opacity:0; transform:translateY(14px); transition: opacity .5s var(--ease), transform .5s var(--ease); pointer-events:none; }
+  #toast.show { opacity:1; transform:none; }
+  #toast b { color:var(--blue); font-weight:600; }
+
+  /*SCREEN_STYLES*/
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen, .alert, #toast, #dots button { transition-duration: .01ms !important; }
+    .in { animation-duration: .01ms !important; }
+  }
 </style>
 </head>
-<body class="min-h-screen">
-<header class="sticky top-0 z-30 border-b border-[#1e2a44] bg-[#0a0f1c]/85 backdrop-blur">
-  <div class="max-w-[1600px] mx-auto px-5 py-3 flex items-center gap-4 flex-wrap">
-    <div class="flex items-center gap-2">
-      <svg width="30" height="30" viewBox="0 0 32 32"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#6366f1"/></linearGradient></defs><path d="M16 2 4 7v8c0 7.5 5 13 12 15 7-2 12-7.5 12-15V7L16 2Z" fill="url(#g)"/><path d="m11 16 3.5 3.5L21.5 12" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div><div class="font-bold text-lg leading-none">AstraDefend</div><div class="text-[11px] text-slate-400">антифрод с ИИ · Ташкент</div></div>
-    </div>
-    <nav class="flex gap-1 flex-wrap" id="tabs">
-      <button class="tab active" data-tab="monitor">Мониторинг</button>
-      <button class="tab" data-tab="ops">Операции</button>
-      <button class="tab" data-tab="graph">Сеть дропов</button>
-      <button class="tab" data-tab="map">Карта</button>
-      <button class="tab" data-tab="complaints">Жалобы и таймлайн</button>
-      <button class="tab" data-tab="detective">ИИ-детектив</button>
-      <button class="tab" data-tab="log">Журнал Click</button>
-    </nav>
-    <div class="ml-auto flex items-center gap-2 text-xs" id="status"></div>
+<body>
+<div id="brand">AstraDefend<span>антифрод с ИИ</span></div>
+<div id="topright"><span id="hint">← → · 1–6</span><button id="demoBtn" title="Автопилот: все экраны по ~45 с">▶ Демо-режим</button></div>
+
+<!-- 1. ПОТОК -->
+<section class="screen" data-screen="flow" data-title="Поток">
+  <canvas id="flowCanvas"></canvas>
+  <div id="counters">
+    <div class="counter"><div class="v num" id="cN">0</div><div class="l">проверено операций</div></div>
+    <div class="counter red"><div class="v num" id="cM">0</div><div class="l">заблокировано</div></div>
+    <div class="counter green"><div class="v num" id="cX">0</div><div class="l">млн сум спасено</div></div>
   </div>
-</header>
+  <div id="alerts"></div>
+  <div id="legend1"><span><i style="background:var(--green)"></i>честная операция</span><span><i style="background:var(--red)"></i>подозрительная — ИИ объясняет почему</span></div>
+</section>
 
-<main class="max-w-[1600px] mx-auto px-5 py-5">
-  <!-- ======================= МОНИТОРИНГ ======================= -->
-  <section id="tab-monitor">
-    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" id="kpis"></div>
-    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 mt-4">
-      <div class="card xl:col-span-5 p-4 flex flex-col" style="height:640px">
-        <div class="flex items-center gap-2 mb-3">
-          <div class="pulse-dot" id="liveDot" style="visibility:hidden"></div>
-          <h2 class="font-semibold">Живая лента операций</h2>
-          <span class="text-xs text-slate-400" id="streamClock"></span>
-          <div class="ml-auto flex items-center gap-2">
-            <select id="speed" class="bg-[#0c1426] border border-[#24345a] rounded-lg text-xs px-2 py-1">
-              <option value="300">×300</option><option value="1200" selected>×1200</option><option value="5000">×5000</option>
-            </select>
-            <button id="btnStream" class="bg-blue-600 hover:bg-blue-500 text-white text-sm px-3 py-1.5 rounded-lg">▶ Запустить поток</button>
-          </div>
-        </div>
-        <div id="feed" class="flex-1 overflow-y-auto scroll space-y-1 pr-1 text-sm"></div>
-      </div>
-      <div class="xl:col-span-4 flex flex-col gap-3" style="height:640px">
-        <div class="flex items-center gap-2"><h2 class="font-semibold">Оповещения</h2><span class="badge click-chip">Оповещение в Click</span><span class="ml-auto text-xs text-slate-400" id="alertCount"></span></div>
-        <div id="alerts" class="flex-1 overflow-y-auto scroll space-y-3 pr-1"><div class="card p-6 text-slate-400 text-sm">Подозрительные операции появятся здесь красной карточкой со звуком. Нажмите «Запустить поток».</div></div>
-      </div>
-      <div class="xl:col-span-3 flex flex-col items-center gap-2">
-        <div class="text-sm text-slate-400 self-start">Клиенту на телефон · уровень «Простой»</div>
-        <div class="phone">
-          <div class="notch"></div>
-          <div class="px-4 pt-9 text-white/80 text-xs flex justify-between"><span id="phoneTime">09:41</span><span>●●● 5G</span></div>
-          <div class="text-center text-white mt-10"><div class="text-5xl font-light" id="phoneBig">09:41</div><div class="text-xs text-white/60 mt-1" id="phoneDate"></div></div>
-          <div id="pushArea" class="px-3 mt-8 space-y-2"></div>
-        </div>
-      </div>
-    </div>
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-      <div class="card p-4 lg:col-span-2"><h3 class="font-semibold mb-2">Операции и флаги по дням</h3><canvas id="chDay" height="110"></canvas></div>
-      <div class="card p-4"><h3 class="font-semibold mb-2">Схемы мошенничества</h3><canvas id="chScheme" height="220"></canvas></div>
-      <div class="card p-4 lg:col-span-2"><h3 class="font-semibold mb-2">Срабатывания правил</h3><canvas id="chRules" height="110"></canvas></div>
-      <div class="card p-4"><h3 class="font-semibold mb-2">Подозрительные по часам суток</h3><canvas id="chHour" height="220"></canvas></div>
-    </div>
-  </section>
+<!--SCREENS-->
 
-  <!-- ======================= ОПЕРАЦИИ ======================= -->
-  <section id="tab-ops" class="hidden">
-    <div class="card p-4">
-      <div class="flex flex-wrap gap-2 items-center mb-3">
-        <select id="fRisk" class="bg-[#0c1426] border border-[#24345a] rounded-lg px-2 py-1.5 text-sm">
-          <option value="">Все уровни</option><option>Подозрительный</option><option>Простой</option><option>Лёгкий</option>
-        </select>
-        <select id="fRule" class="bg-[#0c1426] border border-[#24345a] rounded-lg px-2 py-1.5 text-sm"><option value="">Все правила</option></select>
-        <input id="fQ" placeholder="ID операции / клиента / мерчанта" class="bg-[#0c1426] border border-[#24345a] rounded-lg px-3 py-1.5 text-sm w-72">
-        <button id="fGo" class="bg-blue-600 hover:bg-blue-500 rounded-lg px-3 py-1.5 text-sm">Найти</button>
-        <span class="text-sm text-slate-400 ml-auto" id="opsTotal"></span>
-      </div>
-      <div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-slate-400 text-left border-b border-[#1e2a44]"><tr>
-        <th>Время</th><th>Операция</th><th>Клиент</th><th>Тип</th><th class="text-right">Сумма, сум</th><th class="text-right">× нормы</th><th>Уровень</th><th>Балл</th><th>Причины</th></tr></thead>
-        <tbody id="opsBody"></tbody></table></div>
-      <div class="flex gap-2 justify-end mt-3"><button id="pPrev" class="px-3 py-1 rounded bg-[#1a2747]">←</button><span id="pNum" class="text-sm py-1"></span><button id="pNext" class="px-3 py-1 rounded bg-[#1a2747]">→</button></div>
-    </div>
-  </section>
-
-  <!-- ======================= СЕТЬ ДРОПОВ ======================= -->
-  <section id="tab-graph" class="hidden">
-    <div class="grid grid-cols-1 xl:grid-cols-4 gap-4">
-      <div class="card p-4 xl:col-span-3">
-        <div class="flex items-center mb-2 gap-3 text-xs text-slate-300 flex-wrap"><h2 class="font-semibold text-base mr-3">Сеть транзитных счетов</h2>
-          <span><span class="inline-block w-3 h-3 rounded-full bg-sky-400 mr-1"></span>жертва</span>
-          <span><span class="inline-block w-3 h-3 rounded-full bg-red-500 mr-1"></span>дроп 1-го уровня</span>
-          <span><span class="inline-block w-3 h-3 rounded-full bg-orange-400 mr-1"></span>дроп 2-го уровня</span>
-          <span><span class="inline-block w-3 h-3 bg-fuchsia-500 mr-1"></span>мерчант-обнал</span></div>
-        <div id="bigGraph" class="vis-net" style="height:640px"></div>
-      </div>
-      <div class="card p-4"><h3 class="font-semibold mb-2">Дропы</h3><div id="muleList" class="text-sm space-y-1 max-h-[640px] overflow-y-auto scroll"></div></div>
-    </div>
-  </section>
-
-  <!-- ======================= КАРТА ======================= -->
-  <section id="tab-map" class="hidden">
-    <div class="grid grid-cols-1 xl:grid-cols-4 gap-4">
-      <div class="card p-3 xl:col-span-3"><div id="map" style="height:680px"></div></div>
-      <div class="card p-4"><h3 class="font-semibold">«Невозможные перемещения»</h3>
-        <p class="text-xs text-slate-400 mb-2">Две офлайн-покупки клиента, между которыми пришлось бы ехать быстрее 300 км/ч.</p>
-        <div id="travelList" class="text-sm space-y-1 max-h-[600px] overflow-y-auto scroll"></div></div>
-    </div>
-  </section>
-
-  <!-- ======================= ЖАЛОБЫ ======================= -->
-  <section id="tab-complaints" class="hidden">
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-      <div class="card p-4"><h3 class="font-semibold mb-2">Жалобы клиентов</h3><div id="compList" class="space-y-2 text-sm max-h-[720px] overflow-y-auto scroll"></div></div>
-      <div class="card p-4 xl:col-span-2"><h3 class="font-semibold mb-1" id="tlTitle">Таймлайн атаки на клиента</h3>
-        <p class="text-xs text-slate-400 mb-2">Каждая точка — операция клиента; размер — сумма (лог), цвет — уровень риска; белый контур — помечено в окне жалобы. Пунктир — норма клиента.</p>
-        <canvas id="chTimeline" height="120"></canvas>
-        <div id="tlList" class="mt-3 text-sm max-h-[360px] overflow-y-auto scroll"></div></div>
-    </div>
-  </section>
-
-  <!-- ======================= ДЕТЕКТИВ ======================= -->
-  <section id="tab-detective" class="hidden">
-    <div class="card p-5">
-      <div class="flex items-center gap-3 mb-1"><h2 class="font-semibold text-lg">ИИ-детектив: гипотезы новых правил</h2>
-        <button id="btnDet" class="ml-auto bg-blue-600 hover:bg-blue-500 rounded-lg px-3 py-1.5 text-sm">🔎 Запустить детектива</button></div>
-      <p class="text-sm text-slate-400 mb-4">LLM читает жалобы, признаки их операций и наши правила — и предлагает правила для схем, которых ещё не было. Каждую гипотезу мы сразу проверяем на данных: сколько операций она пометит и сколько жалоб покроет.</p>
-      <div id="detMeta" class="text-xs text-slate-400 mb-3"></div>
-      <div id="detList" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
-    </div>
-  </section>
-
-  <!-- ======================= ЖУРНАЛ ======================= -->
-  <section id="tab-log" class="hidden">
-    <div class="card p-4"><div class="flex items-center gap-2 mb-2"><h2 class="font-semibold">Журнал оповещений в Click</h2><span class="text-xs text-slate-400" id="hookInfo"></span></div>
-      <table class="w-full text-sm"><thead class="text-slate-400 text-left border-b border-[#1e2a44]"><tr><th>Время</th><th>ID оповещения</th><th>Действие</th><th>Операция</th><th>Клиент</th><th class="text-right">Сумма</th><th>Уровень</th><th>Вебхук</th></tr></thead><tbody id="logBody"></tbody></table></div>
-  </section>
-</main>
-
-<!-- ======================= МОДАЛКА ОПЕРАЦИИ ======================= -->
-<div id="modal" class="fixed inset-0 z-40 hidden bg-black/70 backdrop-blur-sm overflow-y-auto">
-  <div class="max-w-5xl mx-auto my-8 card p-5" id="modalBody"></div>
-</div>
-<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-xl bg-blue-600 text-white text-sm shadow-xl"></div>
+<div id="nav"><div id="dots"></div><div id="title"></div></div>
+<div id="progress"></div>
+<div id="toast"></div>
 
 <script>
+// =====================================================================================  общее
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = s => document.querySelector(s);
-const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('ru-RU');
+const fmt = n => n == null || isNaN(n) ? '—' : Math.round(n).toLocaleString('ru-RU');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LV = {'Подозрительный':2,'Простой':1,'Лёгкий':0};
-const lvlBadge = l => `<span class="badge lvl-${LV[l] ?? 0}">${esc(l)}</span>`;
 const api = (p, o) => fetch(p, o).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-let STATS = null, RULE_TEXT = {};
-const RULE_RU = {to_mule:'перевод дропу', mule_out:'пересылка дропа', cashout:'обнал', scam_shop:'скам-магазин', card_test:'тест карты', fail_split:'отказ+дробление',
-  structuring:'структурирование', mimicry:'мимикрия', mimicry_day:'день мимикрии', takeover:'захват аккаунта', night_big:'ночь+крупно', new_cat_big:'новая категория', same_attack:'та же атака', anomaly:'аномалия'};
-const ruleChips = r => (r||'').split(',').filter(Boolean).map(x => `<span class="badge bg-[#1a2747] text-slate-300" title="${esc(RULE_TEXT[x]||'')}">${esc(RULE_RU[x]||x)}</span>`).join(' ');
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), 2600); }
+const C = { bg:'#0B0D12', red:'#FF3B5C', green:'#3DDC97', blue:'#2F80ED', fg:'#E9ECF2' };
+const RULE_RU = {to_mule:'перевод дропу', mule_out:'пересылка дропа', cashout:'обнал', scam_shop:'скам-магазин', card_test:'тест карты',
+  fail_split:'отказ и дробление', structuring:'дробление под лимит', mimicry:'мимикрия', takeover:'захват аккаунта', night_big:'ночь, крупная сумма',
+  new_cat_big:'новая категория', same_attack:'та же атака', anomaly:'аномалия'};
+const rulesRu = r => (r || '').split(/[,;]/).filter(Boolean).map(x => RULE_RU[x] || x).join(' · ');
+let STATS = null;
+const statsP = api('/api/stats').then(s => (STATS = s)).catch(() => null);
 
-// ---------------- вкладки
-const loaded = {};
-document.querySelectorAll('#tabs .tab').forEach(b => b.onclick = () => {
-  document.querySelectorAll('#tabs .tab').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('hidden', s.id !== 'tab-' + b.dataset.tab));
-  const t = b.dataset.tab;
-  if (!loaded[t]) { loaded[t] = true; ({ops: loadOps, graph: loadGraph, map: loadMap, complaints: loadComplaints, detective: loadDetective, log: loadLog}[t] || (()=>{}))(); }
-  if (t === 'log') loadLog();
-  if (t === 'map' && window._map) setTimeout(() => _map.invalidateSize(), 50);
-});
+function countUp(el, to, ms = 1600, dec = 0) {
+  if (RM || !isFinite(to)) { el.textContent = dec ? to.toFixed(dec).replace('.', ',') : fmt(to); return; }
+  const t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 4), v = to * e;
+    el.textContent = dec ? v.toLocaleString('ru-RU', {minimumFractionDigits: dec, maximumFractionDigits: dec}) : fmt(v);
+    if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function typewrite(el, text, cps = 55) {
+  if (RM) { el.textContent = text; el.classList.add('done'); return; }
+  let i = 0; const t0 = performance.now();
+  const step = t => { const n = Math.min(text.length, Math.floor((t - t0) / 1000 * cps)); if (n !== i) { i = n; el.textContent = text.slice(0, i); }
+    if (i < text.length) requestAnimationFrame(step); else el.classList.add('done'); };
+  requestAnimationFrame(step);
+}
+function toast(html, ms = 3200) { const t = $('#toast'); t.innerHTML = html; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+function fitCanvas(cv) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return {ctx, w, h};
+}
+function empty(sec, msg) { sec.querySelectorAll('.empty').forEach(e => e.remove());
+  sec.insertAdjacentHTML('beforeend', `<div class="empty">${msg}<br><span style="opacity:.6">Запустите: python run_detector.py --stage 1</span></div>`); }
 
-// ---------------- статистика
-Chart.defaults.color = '#9fb0d0'; Chart.defaults.borderColor = '#1e2a44'; Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
-async function loadStats() {
-  const s = STATS = await api('/api/stats'); RULE_TEXT = s.rule_text;
-  const k = [
-    ['Операций', fmt(s.n), `${s.period[0].slice(0,10)} — ${s.period[1].slice(0,10)}`, 'text-white'],
-    ['Подозрительных', fmt(s.flagged), (s.rate*100).toFixed(2) + '% · is_fraud = 1', 'text-red-400'],
-    ['Простых', fmt(s.simple), 'спросить клиента «Это были вы?»', 'text-amber-300'],
-    ['Сумма под угрозой', fmt(s.amount_flagged/1e6) + ' млн', `${fmt(s.clients_hit)} клиентов`, 'text-white'],
-    ['Сеть дропов', fmt(s.mules), `обнал: ${s.cashout_merchants} · скам-магазинов: ${s.scam_shops}`, 'text-orange-300'],
-    ['Жалобы пойманы', s.complaints ? `${s.complaints_caught}/${s.complaints}` : '—', 'клиентов с флагом в окне жалобы (−4…+1 день)', 'text-emerald-300'],
-  ];
-  $('#kpis').innerHTML = k.map(([a,b,c,cl]) => `<div class="card p-4"><div class="text-xs text-slate-400">${a}</div><div class="text-2xl font-bold mt-1 ${cl}">${b}</div><div class="text-[11px] text-slate-500 mt-1">${esc(c)}</div></div>`).join('');
-  $('#status').innerHTML = `<span class="badge bg-[#1a2747]">этап ${s.stage}</span>
-    <span class="badge ${s.llm.configured ? 'lvl-0' : 'bg-[#1a2747] text-slate-400'}">ИИ: ${s.llm.configured ? esc(s.llm.model) : 'объяснения из правил'}</span>
-    <span class="badge click-chip">Click: ${s.click_webhook ? 'вебхук подключён' : 'журнал'}</span>`;
-  $('#fRule').innerHTML = '<option value="">Все правила</option>' + Object.keys(s.rules).map(r => `<option value="${r}">${RULE_RU[r]||r} (${s.rules[r]})</option>`).join('');
-  new Chart($('#chDay'), {type:'bar', data:{labels:s.by_day.map(d=>d.day.slice(5)), datasets:[
-    {label:'Подозрительные', data:s.by_day.map(d=>d.flagged), backgroundColor:'#ef4444', yAxisID:'y1'},
-    {label:'Простые', data:s.by_day.map(d=>d.simple), backgroundColor:'#f59e0b', yAxisID:'y1'},
-    {label:'Всего операций', data:s.by_day.map(d=>d.n), type:'line', borderColor:'#3b82f6', pointRadius:0, tension:.3, yAxisID:'y'}]},
-    options:{scales:{y:{position:'left'}, y1:{position:'right', grid:{display:false}}}, plugins:{legend:{position:'bottom'}}}});
-  const sch = Object.entries(s.schemes);
-  new Chart($('#chScheme'), {type:'doughnut', data:{labels:sch.map(x=>RULE_RU[x[0]]||x[0]), datasets:[{data:sch.map(x=>x[1]), borderWidth:0,
-    backgroundColor:['#ef4444','#f97316','#eab308','#a855f7','#3b82f6','#06b6d4','#22c55e','#ec4899','#64748b','#84cc16','#f43f5e','#14b8a6']}]}, options:{plugins:{legend:{position:'right'}}, cutout:'62%'}});
-  const rr = Object.entries(s.rules).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
-  new Chart($('#chRules'), {type:'bar', data:{labels:rr.map(x=>RULE_RU[x[0]]||x[0]), datasets:[{data:rr.map(x=>x[1]), backgroundColor:'#3b82f6', borderRadius:6}]}, options:{plugins:{legend:{display:false}}}});
-  new Chart($('#chHour'), {type:'bar', data:{labels:[...Array(24).keys()], datasets:[{data:s.by_hour, backgroundColor:s.by_hour.map((_,h)=>h<6?'#ef4444':'#3b82f6'), borderRadius:4}]}, options:{plugins:{legend:{display:false}}}});
+// звук: WebAudio, включается после первого действия пользователя
+let AC = null;
+const unlock = () => { if (!AC) try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} };
+addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
+function beep(kind = 'alert') {
+  if (!AC) return;
+  if (AC.state !== 'running') { AC.resume(); return; }
+  const t = AC.currentTime, notes = kind === 'alert' ? [[740, 0], [554, .12]] : [[880, 0]];
+  for (const [f, d] of notes) { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.16, t + d + .015); g.gain.exponentialRampToValueAtTime(.0001, t + d + .22);
+    o.connect(g).connect(AC.destination); o.start(t + d); o.stop(t + d + .24); }
 }
 
-// ---------------- живой поток
-let es = null, audioCtx = null, nAlerts = 0, lastPush = 0;
-function beep() {
-  if (!audioCtx) return;
-  const t = audioCtx.currentTime;
-  [[880, 0], [660, .16]].forEach(([f, d]) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = f;
-    g.gain.setValueAtTime(.0001, t + d); g.gain.exponentialRampToValueAtTime(.25, t + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d + .15);
-    o.connect(g).connect(audioCtx.destination); o.start(t + d); o.stop(t + d + .16); });
+// =====================================================================================  навигация
+const SCREENS = {};   // name -> {enter(sec), leave(sec)}
+let order = [], cur = -1, demo = false, demoT0 = 0;
+const DEMO_MS = 45000;
+function go(i) {
+  if (!order.length) return;
+  i = (i + order.length) % order.length; if (i === cur) return;
+  const prev = order[cur], next = order[i];
+  if (prev) { prev.sec.classList.remove('active'); try { SCREENS[prev.name].leave?.(prev.sec); } catch (e) { console.warn(e); } }
+  next.sec.classList.add('active'); cur = i;
+  document.querySelectorAll('#dots button').forEach((b, k) => b.classList.toggle('on', k === i));
+  $('#title').textContent = `${i + 1} · ${next.sec.dataset.title}`;
+  history.replaceState(null, '', location.pathname + location.search + '#' + (i + 1));
+  Promise.resolve().then(() => SCREENS[next.name].enter?.(next.sec)).catch(e => { console.warn(e); empty(next.sec, 'Данные для экрана недоступны'); });
+  demoT0 = performance.now();
 }
-$('#btnStream').onclick = () => {
-  if (es) { es.close(); es = null; $('#btnStream').textContent = '▶ Запустить поток'; $('#liveDot').style.visibility = 'hidden'; return; }
-  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-  const U = new URLSearchParams(location.search), extra = ['start', 'limit'].filter(k => U.get(k)).map(k => '&' + k + '=' + encodeURIComponent(U.get(k))).join('');
-  es = new EventSource('/api/stream?speed=' + $('#speed').value + extra);
-  $('#btnStream').textContent = '⏸ Пауза'; $('#liveDot').style.visibility = 'visible';
-  es.addEventListener('tx', e => onTx(JSON.parse(e.data)));
-  es.addEventListener('end', () => { es.close(); es = null; $('#btnStream').textContent = '▶ Запустить поток'; toast('Поток проигран до конца'); });
-};
-function onTx(t) {
-  $('#streamClock').textContent = t.timestamp;
-  const ts = t.timestamp.slice(11, 16); $('#phoneTime').textContent = ts; $('#phoneBig').textContent = ts; $('#phoneDate').textContent = t.timestamp.slice(0, 10);
-  const feed = $('#feed'), l = t.level, cls = LV[l] === 2 ? 'border-l-red-500 bg-red-500/10' : LV[l] === 1 ? 'border-l-amber-400 bg-amber-400/5' : 'border-l-transparent';
-  const cp = t.type === 'payment' ? (t.merchant_id || '') + ' · ' + (t.category || '') : '→ ' + (t.recipient_id || '');
-  const row = document.createElement('div');
-  row.className = `feed-row border-l-4 ${cls} rounded-md px-3 py-1.5 flex items-center gap-3 cursor-pointer hover:bg-white/5`;
-  row.innerHTML = `<span class="text-slate-500 text-xs w-11">${t.timestamp.slice(11,16)}</span><span class="w-20 text-xs text-slate-400">${esc(t.client_id)}</span>
-    <span class="flex-1 truncate text-xs">${t.type === 'p2p' ? '↗ перевод' : '🛒 оплата'} ${esc(cp)}</span><span class="font-semibold tabular-nums">${fmt(t.amount)}</span>${LV[l] ? lvlBadge(l) : ''}`;
-  row.onclick = () => openTx(t.transaction_id);
-  feed.prepend(row); while (feed.children.length > 120) feed.lastChild.remove();
-  if (LV[l] === 2) showAlert(t);
-  else if (LV[l] === 1 && Date.now() - lastPush > 5000) { lastPush = Date.now(); showPush(t); }
+function initNav() {
+  order = [...document.querySelectorAll('.screen')].filter(s => SCREENS[s.dataset.screen]).map(sec => ({sec, name: sec.dataset.screen}));
+  $('#dots').innerHTML = order.map((o, i) => `<button title="${o.sec.dataset.title}" aria-label="${i + 1}"></button>`).join('');
+  $('#hint').textContent = `← → · 1–${order.length} · D`;
+  document.querySelectorAll('#dots button').forEach((b, i) => b.onclick = () => go(i));
+  addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { go(cur + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(cur - 1);
+    else if (/^[1-9]$/.test(e.key) && +e.key <= order.length) go(+e.key - 1);
+    else if ('dDвВ'.includes(e.key)) toggleDemo();
+  });
+  $('#demoBtn').onclick = toggleDemo;
+  const h = parseInt(location.hash.slice(1)); go(h >= 1 && h <= order.length ? h - 1 : 0);
+  if (new URLSearchParams(location.search).get('demo')) toggleDemo();
+  requestAnimationFrame(function tick(t) {
+    if (demo) { const k = (t - demoT0) / DEMO_MS; $('#progress').style.transform = `scaleX(${Math.min(1, k)})`; if (k >= 1) go(cur + 1); }
+    requestAnimationFrame(tick);
+  });
 }
-function showAlert(t) {
-  nAlerts++; $('#alertCount').textContent = `${nAlerts} за сеанс`;
-  const box = $('#alerts'); if (box.firstElementChild && !box.firstElementChild.dataset.tx) box.innerHTML = '';
-  const id = 'net-' + t.transaction_id;
-  const c = document.createElement('div'); c.dataset.tx = t.transaction_id;
-  c.className = 'alert-card rounded-2xl p-4';
-  c.innerHTML = `<div class="flex items-center gap-2"><div class="pulse-dot"></div><span class="font-semibold text-red-300">Подозрительная операция</span>
-      <span class="badge click-chip ml-auto">Оповещение в Click</span></div>
-    <div class="flex items-baseline gap-2 mt-2"><span class="text-2xl font-bold">${fmt(t.amount)}</span><span class="text-slate-400 text-sm">сум · ${t.type === 'p2p' ? 'перевод' : 'оплата'}</span><span class="ml-auto text-xs text-slate-400">${esc(t.timestamp)}</span></div>
-    <div class="text-xs text-slate-400">${esc(t.client_id)} → ${esc(t.recipient_id || t.merchant_id || '')} · балл ${t.score}</div>
-    <div class="mt-2 text-sm bg-black/25 rounded-lg p-2"><span class="text-blue-300 text-xs">${t.source === 'llm' ? '🤖 ИИ' : '⚙️ правила'}:</span> ${esc(t.explain_ai)}</div>
-    <div class="mt-2">${ruleChips(t.reasons)}</div>
-    <div id="${id}" class="vis-net mt-2" style="height:120px"></div>
-    <div class="flex gap-2 mt-3">
-      <button class="flex-1 bg-red-600 hover:bg-red-500 rounded-lg py-1.5 text-sm font-medium" data-a="block">⛔ Заблокировать</button>
-      <button class="flex-1 bg-[#1a2747] hover:bg-[#22325a] rounded-lg py-1.5 text-sm" data-a="confirm_client">✓ Это был клиент</button>
-      <button class="bg-[#1a2747] hover:bg-[#22325a] rounded-lg px-3 text-sm" data-a="open">⋯</button></div>`;
-  c.querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.a === 'open' ? openTx(t.transaction_id) : sendAlert(t.transaction_id, b.dataset.a, c));
-  box.prepend(c); while (box.children.length > 6) box.lastChild.remove();
-  beep(); navigator.vibrate && navigator.vibrate([200, 100, 200]);
-  api('/api/tx/' + t.transaction_id + '?live_llm=false').then(d => drawPath(document.getElementById(id), d.path, true)).catch(() => {});
-}
-async function sendAlert(tx, action, card) {
-  const r = await api('/api/click/alert', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({transaction_id: tx, action})});
-  const txt = {block:'Операция заблокирована', confirm_client:'Отмечено: операцию сделал клиент', ask_client:'Клиенту отправлен вопрос', notify:'Оповещение отправлено'}[action];
-  toast(`${txt} · ${r.alert_id}${r.forwarded ? ' · доставлено в Click' : ''}`);
-  if (card) { card.style.opacity = .45; card.querySelectorAll('button').forEach(b => b.disabled = true);
-    card.insertAdjacentHTML('beforeend', `<div class="text-xs mt-2 ${action === 'block' ? 'text-red-300' : 'text-emerald-300'}">${txt} · ${r.alert_id}</div>`); }
-}
-function showPush(t) {
-  const area = $('#pushArea');
-  const p = document.createElement('div'); p.className = 'push p-3 shadow-xl';
-  const what = t.type === 'p2p' ? `Перевод ${fmt(t.amount)} сум получателю ${esc(t.recipient_id)}` : `Оплата ${fmt(t.amount)} сум · ${esc(t.category || t.merchant_id)}`;
-  p.innerHTML = `<div class="flex items-center gap-2 text-[11px] text-slate-500"><span class="w-4 h-4 rounded bg-blue-600 inline-block"></span>Оповещение в Click · сейчас</div>
-    <div class="font-semibold mt-1">Это были вы?</div><div class="text-sm text-slate-700">${what} в ${t.timestamp.slice(11,16)}</div>
-    <div class="text-[11px] text-slate-500 mt-1">${esc((t.explain_ai || '').slice(0, 110))}</div>
-    <div class="flex gap-2 mt-2"><button class="flex-1 bg-slate-200 rounded-lg py-1 text-sm" data-a="confirm_client">Да, это я</button>
-    <button class="flex-1 bg-red-600 text-white rounded-lg py-1 text-sm" data-a="block">Нет, блокировать</button></div>`;
-  p.querySelectorAll('button').forEach(b => b.onclick = () => { sendAlert(t.transaction_id, b.dataset.a); p.remove(); });
-  area.prepend(p); while (area.children.length > 3) area.lastChild.remove();
-  navigator.vibrate && navigator.vibrate(120);
-}
-
-// ---------------- путь денег
-const ROLE_COLOR = r => r.includes('обнал') ? '#d946ef' : r.includes('скам') ? '#d946ef' : r.includes('дроп 1') ? '#ef4444' : r.includes('дроп 2') ? '#fb923c' : r === 'жертва' ? '#38bdf8' : r === 'мерчант' ? '#a78bfa' : '#64748b';
-function drawPath(el, path, mini) {
-  if (!el || !path || !path.nodes.length) { if (el) el.innerHTML = '<div class="text-xs text-slate-500 p-2">путь не найден</div>'; return; }
-  // цепочка линейная: ставим узлы в ряд по порядку (зигзагом по y, чтобы подписи не налезали)
-  const step = mini ? 120 : 220;
-  const nodes = new vis.DataSet(path.nodes.map((n, i) => ({id: n.id, label: mini ? n.role : n.label, color: {background: ROLE_COLOR(n.role), border: '#0c1426'},
-    x: i * step, y: mini ? 0 : (i % 2 ? 40 : -40), fixed: true,
-    shape: n.kind === 'm' ? 'box' : 'dot', size: mini ? 12 : 20, font: {color: '#e5e9f5', size: mini ? 13 : 16}, margin: mini ? 5 : 10})));
-  const edges = new vis.DataSet(path.edges.map((e, i) => ({id: i, from: e.source, to: e.target, arrows: 'to', label: mini ? fmt(e.amount / 1000) + 'k' : fmt(e.amount) + ' сум\n' + e.ts.slice(5, 16),
-    font: {color: '#cbd5e1', size: mini ? 10 : 14, strokeWidth: 0}, color: '#ef4444', width: mini ? 1 : 2.5, smooth: {type: 'curvedCW', roundness: .1}})));
-  const net = new vis.Network(el, {nodes, edges}, {physics: false, interaction: {zoomView: !mini, dragView: !mini}});
-  // контейнер мог получить итоговый размер уже после создания сети (модалка/карточка) — пересчитываем
-  const refit = () => { net.setSize(el.clientWidth + 'px', el.clientHeight + 'px'); net.redraw(); net.fit({animation: false}); };
-  requestAnimationFrame(refit); setTimeout(refit, 150);
-}
-
-// ---------------- модалка операции
-async function openTx(id) {
-  const m = $('#modal'); m.classList.remove('hidden'); $('#modalBody').innerHTML = '<div class="p-10 text-center text-slate-400">Загрузка… (ИИ анализирует операцию)</div>';
-  const d = await api('/api/tx/' + id);
-  const feat = [['Сумма', fmt(d.amount) + ' сум'], ['Норма клиента', fmt(d.cli_med) + ' сум'], ['Выше нормы', (d.ratio || 0).toFixed(1) + '×'], ['Новый контрагент', d.new_cp ? 'да' : 'нет'],
-    ['Ночь', d.night ? 'да' : 'нет'], ['Операций за час', d.sess_n], ['Новых получателей за 6 ч', d.new6h], ['От «дома»', fmt(d.geo_km) + ' км'],
-    ['Получатель пересылает', Math.round((d.rcp_fast_fwd || 0) * 100) + '%'], ['Аномальность', (d.anom || 0).toFixed(2)]];
-  $('#modalBody').innerHTML = `
-    <div class="flex items-start gap-3"><div><div class="text-xs text-slate-400">${esc(d.transaction_id)} · ${esc(d.timestamp)} · ${d.type === 'p2p' ? 'перевод' : 'оплата'} · ${esc(d.status)}</div>
-      <div class="text-3xl font-bold mt-1">${fmt(d.amount)} <span class="text-base text-slate-400">сум</span></div>
-      <div class="text-sm text-slate-400">${esc(d.client_id)} → ${esc(d.recipient_id || d.merchant_id || '')} ${d.category && d.category !== '—' ? '· ' + esc(d.category) : ''}</div></div>
-      <div class="ml-auto text-right">${lvlBadge(d.level)} <div class="text-xs text-slate-400 mt-1">балл ${d.score} · правила: ${esc(d.risk)}${d.is_fraud ? ' · is_fraud=1' : ''}</div></div>
-      <button onclick="$('#modal').classList.add('hidden')" class="text-slate-400 hover:text-white text-2xl leading-none ml-2">×</button></div>
-    <div class="mt-4 rounded-xl p-3 border border-blue-500/30 bg-blue-500/10"><div class="text-xs text-blue-300 mb-1">${d.source === 'llm' ? '🤖 Объяснение ИИ' + (d.llm_level ? ' · уровень ИИ: ' + esc(d.llm_level) : '') : '⚙️ Объяснение по правилам (ИИ недоступен)'}</div>
-      <div>${esc(d.explain_ai)}</div>${d.upgrade_reason ? `<div class="text-xs text-amber-300 mt-1">ИИ повысил уровень: ${esc(d.upgrade_reason)}</div>` : ''}</div>
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-      <div><div class="text-sm font-semibold mb-2">Сработавшие правила</div>${d.rules_text.length ? d.rules_text.map(r => `<div class="text-sm mb-1"><span class="badge bg-[#1a2747]">+${r.points}</span> <b>${esc(RULE_RU[r.rule]||r.rule)}</b> — <span class="text-slate-300">${esc(r.text)}</span></div>`).join('') : '<div class="text-sm text-slate-400">нет</div>'}
-        <div class="grid grid-cols-2 gap-x-4 gap-y-1 mt-3 text-sm">${feat.map(([a, b]) => `<div class="text-slate-400">${a}</div><div>${esc(b)}</div>`).join('')}</div></div>
-      <div><div class="text-sm font-semibold mb-2">Путь денег</div><div id="mPath" class="vis-net" style="height:260px"></div></div></div>
-    <div class="flex gap-2 mt-4 flex-wrap">
-      <button class="bg-red-600 hover:bg-red-500 rounded-lg px-4 py-2 text-sm font-medium" data-a="block">⛔ Заблокировать</button>
-      <button class="bg-[#1a2747] hover:bg-[#22325a] rounded-lg px-4 py-2 text-sm" data-a="confirm_client">✓ Это был клиент</button>
-      <button class="bg-blue-600 hover:bg-blue-500 rounded-lg px-4 py-2 text-sm" data-a="ask_client">📱 Спросить клиента «Это были вы?»</button>
-      <button class="bg-[#1a2747] hover:bg-[#22325a] rounded-lg px-4 py-2 text-sm ml-auto" id="mTl">Таймлайн клиента →</button></div>
-    <div class="text-sm font-semibold mt-5 mb-1">История клиента (${d.client_stats.n} операций, норма ${fmt(d.client_stats.median)} сум, помечено ${d.client_stats.flagged})</div>
-    <div class="max-h-60 overflow-y-auto scroll"><table class="w-full text-xs">${d.history.map(h => `<tr class="border-b border-[#1e2a44]"><td class="text-slate-400">${esc(h.timestamp)}</td><td>${h.type === 'p2p' ? '↗ ' + esc(h.recipient_id) : '🛒 ' + esc(h.merchant_id) + ' ' + esc(h.category)}</td><td class="text-right">${fmt(h.amount)}</td><td>${LV[h.level] ? lvlBadge(h.level) : ''}</td></tr>`).join('')}</table></div>`;
-  $('#modalBody').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => { sendAlert(d.transaction_id, b.dataset.a); if (b.dataset.a === 'ask_client') showPush(d); });
-  $('#mTl').onclick = () => { m.classList.add('hidden'); document.querySelector('[data-tab=complaints]').click(); showTimeline(d.client_id, [d.transaction_id]); };
-  drawPath($('#mPath'), d.path, false);
-}
-$('#modal').onclick = e => { if (e.target.id === 'modal') $('#modal').classList.add('hidden'); };
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').classList.add('hidden'); });
-
-// ---------------- операции
-let page = 1;
-async function loadOps() {
-  const q = new URLSearchParams({risk: $('#fRisk').value, rule: $('#fRule').value, q: $('#fQ').value, page, size: 50});
-  const r = await api('/api/transactions?' + q);
-  $('#opsTotal').textContent = `найдено ${fmt(r.total)}`; $('#pNum').textContent = `стр. ${page} из ${Math.max(1, Math.ceil(r.total / 50))}`;
-  $('#opsBody').innerHTML = r.items.map(t => `<tr class="border-b border-[#1e2a44] hover:bg-white/5 cursor-pointer" data-id="${esc(t.transaction_id)}">
-    <td class="text-slate-400 whitespace-nowrap">${esc(t.timestamp)}</td><td>${esc(t.transaction_id)}</td><td>${esc(t.client_id)}</td><td>${t.type === 'p2p' ? 'перевод' : 'оплата'}${t.status !== 'success' ? ' <span class="text-red-400">✕</span>' : ''}</td>
-    <td class="text-right tabular-nums">${fmt(t.amount)}</td><td class="text-right">${(t.ratio || 0).toFixed(1)}</td><td>${lvlBadge(t.level)}</td><td>${t.score}</td><td>${ruleChips(t.reasons)}</td></tr>`).join('');
-  $('#opsBody').querySelectorAll('tr').forEach(tr => tr.onclick = () => openTx(tr.dataset.id));
-}
-$('#fGo').onclick = () => { page = 1; loadOps(); }; $('#fQ').onkeydown = e => { if (e.key === 'Enter') $('#fGo').click(); };
-$('#fRisk').onchange = $('#fRule').onchange = () => $('#fGo').click();
-$('#pPrev').onclick = () => { if (page > 1) { page--; loadOps(); } }; $('#pNext').onclick = () => { page++; loadOps(); };
-
-// ---------------- сеть дропов
-async function loadGraph() {
-  const g = await api('/api/graph');
-  const col = {victim: '#38bdf8', mule1: '#ef4444', mule2: '#fb923c', cash: '#d946ef'};
-  const nodes = new vis.DataSet(g.nodes.map(n => ({id: n.id, label: n.group === 'victim' ? '' : n.id, title: `${n.id}\nполучено: ${fmt(n.amount)} сум`, color: col[n.group],
-    shape: n.group === 'cash' ? 'diamond' : 'dot', size: n.group === 'victim' ? 7 : 12 + Math.min(18, Math.sqrt(n.amount / 1e6) * 3), font: {color: '#e5e9f5', size: 11}})));
-  const edges = new vis.DataSet(g.edges.map((e, i) => ({id: i, from: e.source, to: e.target, arrows: 'to', title: `${fmt(e.amount)} сум · ${e.ts}`, width: 1 + Math.min(5, e.amount / 3e6), color: {color: e.fraud ? '#ef444499' : '#64748b66'}})));
-  const net = new vis.Network($('#bigGraph'), {nodes, edges}, {physics: {solver: 'forceAtlas2Based', stabilization: {iterations: 200}}, interaction: {hover: true}});
-  net.on('doubleClick', p => { if (p.edges.length && !p.nodes.length) openTx(g.edges[p.edges[0]].tx); });
-  $('#muleList').innerHTML = g.mules.sort((a, b) => b.in_amt - a.in_amt).map(m => `<div class="flex items-center gap-2 border-b border-[#1e2a44] py-1 cursor-pointer" data-id="${esc(m.account)}">
-    <span class="badge ${m.level == 1 ? 'lvl-2' : 'lvl-1'}">дроп-${m.level}</span><span>${esc(m.account)}</span><span class="ml-auto text-xs text-slate-400">${fmt(m.in_amt / 1e6)} млн · ${Math.round(m.fwd_ratio * 100)}% дальше</span></div>`).join('') || '<div class="text-slate-400">дропов не найдено</div>';
-  $('#muleList').querySelectorAll('[data-id]').forEach(el => el.onclick = () => { net.selectNodes([el.dataset.id]); net.focus(el.dataset.id, {scale: 1.4, animation: true}); });
-}
-
-// ---------------- карта
-async function loadMap() {
-  const d = await api('/api/map');
-  d.travels.sort((a, b) => b.flagged - a.flagged || b.speed - a.speed);
-  const map = window._map = L.map('map').setView([41.0, 66.5], 6);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 18, className: 'dark-tiles'}).addTo(map);
-  d.merchants.forEach(m => L.circleMarker([m.lat, m.lon], {radius: 3 + Math.min(10, Math.sqrt(m.n) / 2), color: m.cashout ? '#d946ef' : m.flagged ? '#ef4444' : '#3b82f6', weight: 1, fillOpacity: .55})
-    .bindPopup(`<b>${esc(m.id)}</b><br>${esc(m.cat)}<br>операций: ${m.n}, подозрительных: ${m.flagged}${m.cashout ? '<br><b>мерчант-обнал</b>' : ''}`).addTo(map));
-  d.travels.forEach(t => L.polyline([t.from_, t.to], {color: t.flagged ? '#ef4444' : '#f59e0b', weight: t.flagged ? 2.5 : 1.5, dashArray: '6 6', opacity: .85})
-    .bindPopup(`${esc(t.client_id)}: ${t.km} км за ${esc(t.t1.slice(11, 16))}→${esc(t.t2.slice(11, 16))} (${fmt(t.speed)} км/ч)`).addTo(map));
-  $('#travelList').innerHTML = d.travels.slice(0, 120).map(t => `<div class="border-b border-[#1e2a44] py-1 cursor-pointer" data-tx="${esc(t.tx)}" data-ll="${t.to.join(',')}">
-    <div class="flex"><span>${esc(t.client_id)}</span>${t.flagged ? '<span class="ml-auto badge lvl-2">флаг</span>' : ''}</div><div class="text-xs text-slate-400">${t.km} км · ${fmt(t.speed)} км/ч · ${esc(t.t2.slice(5, 16))}</div></div>`).join('') || '<div class="text-slate-400">не найдено</div>';
-  $('#travelList').querySelectorAll('[data-tx]').forEach(el => el.onclick = () => { map.flyTo(el.dataset.ll.split(',').map(Number), 9); openTx(el.dataset.tx); });
-}
-
-// ---------------- жалобы и таймлайн
-let tlChart = null;
-async function loadComplaints() {
-  const d = await api('/api/complaints');
-  $('#compList').innerHTML = d.items.map((c, i) => `<div class="border border-[#1e2a44] rounded-xl p-3 hover:bg-white/5 cursor-pointer" data-i="${i}">
-    <div class="flex items-center gap-2"><b>${esc(c.client_id || '—')}</b><span class="text-xs text-slate-400">${esc(c.complaint_id || '')} · ${esc(c.complaint_date || '')}</span><span class="ml-auto badge ${c.caught ? 'lvl-0' : 'lvl-2'}">${c.caught ? 'помечено ' + c.caught : 'не поймано'}</span></div>${c.reasons && c.reasons.length ? '<div class="mt-1">' + ruleChips(c.reasons.join(',')) + '</div>' : ''}
-    <div class="text-slate-300 mt-1">${esc(c.text)}</div></div>`).join('') || '<div class="text-slate-400">Файла жалоб нет для этого этапа.</div>';
-  $('#compList').querySelectorAll('[data-i]').forEach(el => el.onclick = () => { const c = d.items[+el.dataset.i]; if (c.client_id) showTimeline(c.client_id, c.tx); });
-  if (d.items[0] && d.items[0].client_id) showTimeline(d.items[0].client_id, d.items[0].tx);
-}
-async function showTimeline(client, mark = []) {
-  const d = await api('/api/timeline/' + encodeURIComponent(client));
-  $('#tlTitle').textContent = `Таймлайн атаки на клиента ${client}`;
-  const col = t => LV[t.level] === 2 ? '#ef4444' : LV[t.level] === 1 ? '#f59e0b' : '#3b82f6';
-  const pts = d.items.map(t => ({x: new Date(t.timestamp.replace(' ', 'T')).getTime(), y: t.amount, t}));
-  if (tlChart) tlChart.destroy();
-  tlChart = new Chart($('#chTimeline'), {type: 'scatter', data: {datasets: [
-    {data: pts, pointBackgroundColor: pts.map(p => col(p.t)), pointBorderColor: pts.map(p => mark.includes(p.t.transaction_id) ? '#fff' : 'transparent'), pointBorderWidth: 2,
-     pointRadius: pts.map(p => 3 + Math.min(10, Math.log10(p.t.amount + 1) - 3) + (mark.includes(p.t.transaction_id) ? 3 : 0))},
-    {type: 'line', data: [{x: pts[0]?.x, y: d.median}, {x: pts[pts.length - 1]?.x, y: d.median}], borderColor: '#94a3b8', borderDash: [6, 6], pointRadius: 0}]},
-    options: {plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.raw.t ? `${c.raw.t.timestamp} · ${fmt(c.raw.t.amount)} сум · ${c.raw.t.level}` : 'норма'}}},
-      scales: {x: {type: 'linear', ticks: {callback: v => new Date(v).toLocaleDateString('ru-RU', {day: '2-digit', month: '2-digit'})}}, y: {type: 'logarithmic', title: {display: true, text: 'сумма, сум'}}},
-      onClick: (e, el) => { if (el[0] && el[0].datasetIndex === 0) openTx(pts[el[0].index].t.transaction_id); }}});
-  const items = d.items.filter(t => LV[t.level] > 0 || mark.includes(t.transaction_id));
-  $('#tlList').innerHTML = items.map(t => `<div class="flex gap-3 items-start border-l-2 ${LV[t.level] === 2 ? 'border-red-500' : 'border-amber-400'} pl-3 py-1.5 cursor-pointer hover:bg-white/5" data-id="${esc(t.transaction_id)}">
-    <div class="text-xs text-slate-400 w-32">${esc(t.timestamp)}</div><div class="flex-1"><div><b>${fmt(t.amount)}</b> сум · ${t.type === 'p2p' ? '↗ ' + esc(t.recipient_id) : '🛒 ' + esc(t.merchant_id)} ${lvlBadge(t.level)} ${mark.includes(t.transaction_id) ? '<span class="badge bg-white/10">окно жалобы</span>' : ''}</div>
-    <div class="text-xs text-slate-400">${esc(t.explain_ai)}</div></div></div>`).join('') || '<div class="text-slate-400">подозрительных операций нет</div>';
-  $('#tlList').querySelectorAll('[data-id]').forEach(el => el.onclick = () => openTx(el.dataset.id));
-}
-
-// ---------------- детектив
-async function loadDetective(d) {
-  d = d || await api('/api/detective');
-  $('#detMeta').textContent = d.source ? `источник: ${d.source === 'llm' ? 'LLM ' + (d.model || '') : 'офлайн-детектив (без ключа LLM: статистика lift по жалобам)'}` : 'Ещё не запускался.';
-  $('#detList').innerHTML = (d.hypotheses || []).map(h => { const c = h.check || {};
-    return `<div class="border border-[#1e2a44] rounded-xl p-4"><div class="font-semibold">💡 ${esc(h.name)}</div><div class="text-sm text-slate-300 mt-1">${esc(h.description)}</div>
-    <code class="block text-xs bg-black/30 rounded p-2 mt-2 text-sky-300">${esc(h.expression)}</code>
-    <div class="text-xs text-slate-400 mt-2">${esc(h.rationale || '')}</div>
-    <div class="flex gap-2 mt-2 text-xs">${c.ok ? `<span class="badge bg-[#1a2747]">флагов ${fmt(c.flags)} (${(c.rate * 100).toFixed(2)}%)</span><span class="badge lvl-0">жалобы ${c.complaints_hit}/${c.complaints_total}</span><span class="badge lvl-1">новых vs правил ${fmt(c.new_vs_rules)}</span>` : `<span class="badge lvl-2">${esc(c.error || 'не проверено')}</span>`}</div></div>`; }).join('');
-}
-$('#btnDet').onclick = async () => { $('#btnDet').disabled = true; $('#btnDet').textContent = '⏳ Детектив думает…';
-  try { await loadDetective(await api('/api/detective/run', {method: 'POST'})); } catch (e) { toast('Ошибка детектива: ' + e.message); }
-  $('#btnDet').disabled = false; $('#btnDet').textContent = '🔎 Запустить детектива'; };
-
-// ---------------- журнал
-async function loadLog() {
-  const d = await api('/api/click/alerts');
-  $('#hookInfo').textContent = STATS?.click_webhook ? 'отправка на CLICK_WEBHOOK_URL включена' : 'CLICK_WEBHOOK_URL не задан — оповещения пишутся в click_alerts_log.jsonl';
-  const A = {block: '⛔ блокировка', confirm_client: '✓ клиент подтвердил', ask_client: '📱 вопрос клиенту', notify: 'оповещение'};
-  $('#logBody').innerHTML = d.items.map(a => `<tr class="border-b border-[#1e2a44] cursor-pointer hover:bg-white/5" data-id="${esc(a.transaction_id)}"><td class="text-slate-400">${esc(a.created_at)}</td><td>${esc(a.alert_id)}</td><td>${A[a.action] || esc(a.action)}</td>
-    <td>${esc(a.transaction_id)}</td><td>${esc(a.client_id)}</td><td class="text-right">${fmt(a.amount)}</td><td>${lvlBadge(a.level)}</td><td>${a.forwarded ? '<span class="text-emerald-400">доставлено</span>' : esc(a.webhook_status || 'журнал')}</td></tr>`).join('')
-    || '<tr><td colspan="8" class="text-slate-400 py-6 text-center">Оповещений пока нет</td></tr>';
-  $('#logBody').querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => openTx(tr.dataset.id));
-}
-
-loadStats().then(() => {
-  // диплинки для демо: #graph, #map, #complaints, #detective, #ops, #log, #tx=<id>; ?autostart=1 — сразу запустить поток
-  const h = location.hash.slice(1);
-  if (h.startsWith('tx=')) openTx(decodeURIComponent(h.slice(3)));
-  else if (h) document.querySelector(`[data-tab="${h}"]`)?.click();
-  if (new URLSearchParams(location.search).get('autostart')) $('#btnStream').click();
-}).catch(e => toast('Сервер недоступен: ' + e.message));
+function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').classList.toggle('on', demo);
+  $('#demoBtn').textContent = demo ? '■ Демо-режим' : '▶ Демо-режим'; $('#progress').style.transform = 'scaleX(0)';
+  if (demo) SCREENS[order[cur]?.name]?.demo?.(order[cur].sec); }
 </script>
+
+<script>
+// =====================================================================================  1. ПОТОК
+(() => {
+  const cv = $('#flowCanvas'), alerts = $('#alerts');
+  const MAX = 800;                     // потолок частиц
+  const RATE = 16;                     // частиц в секунду
+  let P = [], queue = [], raf = 0, last = 0, acc = 0, running = false, cards = [], loading = false;
+
+  async function refill() {
+    if (loading) return; loading = true;
+    try { const d = await api('/api/feed?n=700'); queue.push(...d.items); }
+    catch (e) { if (!P.length && !queue.length) empty(cv.parentElement, 'Поток операций недоступен'); }
+    loading = false;
+  }
+  function spawn(tx, w, h) {
+    const fraud = tx.is_fraud === 1 || tx.level === 'Подозрительный';
+    const r = Math.max(1.1, Math.min(5, 0.6 + Math.log10(Math.max(tx.amount, 10)) * 0.55));
+    P.push({tx, fraud, r, x: -10, y: h * 0.34 + Math.random() * h * 0.52, vx: w / (5.5 + Math.random() * 3), vy: (Math.random() - .5) * 6,
+            a: fraud ? .9 : .22 + Math.random() * .28, state: 0, t: 0});
+  }
+  function card(p, w, h) {
+    const el = document.createElement('div'); el.className = 'alert';
+    const x = Math.min(w - 370, Math.max(30, p.x - 40)), y = Math.min(h - 280, Math.max(250, p.y - 10));
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+    const tx = p.tx, txt = tx.explain_ai || tx.explain || 'Поведение сильно отличается от обычного для клиента.';
+    el.innerHTML = `<div class="k">${tx.source === 'llm' ? 'ИИ · заблокировано' : 'заблокировано'} · балл ${tx.score}</div>
+      <div class="a num">${fmt(tx.amount)}<small>сум · ${tx.type === 'p2p' ? 'перевод' : 'оплата'}</small></div>
+      <div class="t"></div><div class="r">${esc(rulesRu(tx.reasons))}</div>`;
+    alerts.appendChild(el); cards.push(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
+    typewrite(el.querySelector('.t'), txt.charAt(0).toUpperCase() + txt.slice(1));
+    beep('alert');
+    while (cards.length > 3) { const o = cards.shift(); o.classList.add('gone'); setTimeout(() => o.remove(), 900); }
+    setTimeout(() => { if (el.isConnected) { el.classList.add('gone'); setTimeout(() => el.remove(), 900); cards = cards.filter(c => c !== el); } }, 9000);
+  }
+  function frame(t) {
+    if (!running) return;
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+    const {ctx, w, h} = fitCanvas(cv);
+    ctx.clearRect(0, 0, w, h);
+    acc += dt * RATE;
+    while (acc >= 1) { acc -= 1; if (queue.length && P.length < MAX) spawn(queue.shift(), w, h); }
+    if (queue.length < 120) refill();
+    const stopX = w * 0.56;
+    for (const p of P) {
+      p.t += dt;
+      if (p.fraud && p.state === 0 && p.x >= stopX) { p.state = 1; p.t = 0; card(p, w, h); }
+      if (p.state === 1) { p.vx *= Math.pow(0.02, dt); if (p.t > 3.2) p.state = 2; }
+      if (p.state === 2) p.vx = Math.min(p.vx + w * 0.25 * dt, w / 4);
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.fraud) {
+        const pulse = p.state === 1 ? 1 + 0.5 * Math.sin(p.t * 9) : 1;
+        ctx.globalAlpha = .5; ctx.strokeStyle = C.red; ctx.lineWidth = p.r * 1.6; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x - Math.max(p.vx, 40) * .14, p.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.globalAlpha = p.state === 1 ? .25 : .12; ctx.fillStyle = C.red;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 4.5 * pulse, 0, 6.283); ctx.fill();
+        ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.25, 0, 6.283); ctx.fill();
+      } else {
+        // шлейф = короткий штрих по направлению движения (без накопления кадров)
+        ctx.globalAlpha = p.a * .45; ctx.strokeStyle = C.green; ctx.lineWidth = p.r * 1.3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x - p.vx * .09, p.y - p.vy * .09); ctx.lineTo(p.x, p.y); ctx.stroke();
+        ctx.globalAlpha = p.a; ctx.fillStyle = C.green; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    P = P.filter(p => p.x < w + 20);
+    raf = requestAnimationFrame(frame);
+  }
+  function staticFrame() {   // reduced motion: один неподвижный кадр
+    const {ctx, w, h} = fitCanvas(cv); ctx.clearRect(0, 0, w, h);
+    queue.slice(0, 500).forEach(tx => { const f = tx.is_fraud === 1; ctx.globalAlpha = f ? 1 : .35; ctx.fillStyle = f ? C.red : C.green;
+      ctx.beginPath(); ctx.arc(Math.random() * w, h * .34 + Math.random() * h * .52, f ? 3.5 : 1.6, 0, 6.283); ctx.fill(); });
+    const f = queue.find(t => t.is_fraud === 1); if (f) card({tx: f, x: w * .56, y: h * .5}, w, h);
+  }
+  SCREENS.flow = {
+    async enter() {
+      statsP.then(s => { if (!s) return; countUp($('#cN'), s.n, 1800); countUp($('#cM'), s.flagged, 1800); countUp($('#cX'), s.amount_flagged / 1e6, 1800, 1); });
+      if (!queue.length) await refill();
+      if (RM) { staticFrame(); return; }
+      running = true; last = 0; raf = requestAnimationFrame(frame);
+    },
+    leave() { running = false; cancelAnimationFrame(raf); }
+  };
+})();
+</script>
+
+<!--SCREEN_SCRIPTS-->
+
+<script>initNav();</script>
 </body>
 </html>

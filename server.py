@@ -111,6 +111,40 @@ def index():
     return FileResponse(os.path.join(HERE, "web", "index.html"))
 
 
+# ---- read-only дополнения для презентационного фронта (офлайн-статика, запасной интерфейс, лента для частиц)
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+
+app.mount("/static", StaticFiles(directory=os.path.join(HERE, "web")), name="static")
+
+
+@app.get("/classic")
+def classic():
+    return FileResponse(os.path.join(HERE, "web", "classic.html"))
+
+
+@app.get("/api/feed")
+def feed(n: int = 600, flagged_share: float = 0.06):
+    """Хронологическая выборка для анимации потока: подозрительные из случайного окна + фоновые обычные операции."""
+    s = S["df"]
+    n = max(50, min(n, 2000))
+    fl = s[s.is_fraud == 1]
+    k = min(len(fl), max(1, int(n * flagged_share)))
+    rng = np.random.default_rng()
+    if len(fl):
+        start = int(rng.integers(0, max(1, len(fl) - k + 1)))
+        pick_f = fl.iloc[start:start + k]
+        t0, t1 = pick_f.ts.min(), pick_f.ts.max()
+    else:
+        pick_f, t0, t1 = fl, s.ts.min(), s.ts.max()
+    rest = s[(s.is_fraud == 0) & (s.ts >= t0 - pd.Timedelta(hours=6)) & (s.ts <= t1 + pd.Timedelta(hours=6))]
+    if len(rest) > n - k:
+        rest = rest.sample(n - k, random_state=int(rng.integers(0, 1 << 30)))
+    rows = pd.concat([pick_f, rest]).sort_values("ts")
+    keep = ["transaction_id", "timestamp", "client_id", "amount", "type", "risk", "final_level", "is_fraud", "score", "reasons",
+            "explain", "llm_explanation", "source", "recipient_id", "merchant_id", "category"]
+    return dict(items=[rec(r) for r in rows[keep].to_dict("records")])
+
+
 @app.post("/api/reload")
 def reload_():
     load()
