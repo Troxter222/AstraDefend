@@ -80,11 +80,53 @@
   .headline .big { font-size:clamp(48px, 6vw, 92px); font-weight:200; letter-spacing:-.03em; line-height:1; }
   .headline .big em { font-style:normal; color:var(--red); }
 
+  /* экран 6 — «Это были вы?» */
+  #askL { position:absolute; left:8vw; top:50%; transform:translateY(-50%); max-width:520px; }
+  #askL h1 { font-size:clamp(44px, 5.4vw, 84px); font-weight:200; letter-spacing:-.03em; line-height:1.02; }
+  #askL p { margin-top:18px; color:var(--dim); font-size:17px; line-height:1.55; max-width:440px; }
+  #steps { margin-top:40px; border-left:1px solid var(--line); }
+  #steps div { position:relative; padding:0 0 22px 24px; color:var(--dim); font-size:15px; transition: color .5s var(--ease); }
+  #steps div::before { content:""; position:absolute; left:-4px; top:6px; width:7px; height:7px; border-radius:50%; background:rgba(233,236,242,.2); transition: background .5s, transform .5s var(--ease); }
+  #steps div.on { color:var(--fg); } #steps div.on::before { background:var(--blue); transform:scale(1.4); }
+  #steps div.red::before { background:var(--red); } #steps div.grn::before { background:var(--green); }
+  #steps b { font-weight:500; }
+  #phoneWrap { position:absolute; right:14vw; top:50%; width:310px; height:620px; margin-top:-310px; }
+  .wave { position:absolute; left:50%; top:50%; width:620px; height:620px; margin:-310px 0 0 -310px; border-radius:50%; border:1px solid var(--red); opacity:0; pointer-events:none; }
+  .wave.go { animation: wave 1.6s var(--ease) forwards; } .wave.go.w2 { animation-delay:.25s; } .wave.go.w3 { animation-delay:.5s; }
+  @keyframes wave { 0% { opacity:.7; transform:scale(.4); } 100% { opacity:0; transform:scale(1.5); } }
+  #phone { position:absolute; inset:0; border-radius:44px; border:1px solid rgba(233,236,242,.22); overflow:hidden;
+           background: radial-gradient(120% 70% at 50% 0%, rgba(47,128,237,.16), transparent 60%), rgba(255,255,255,.015); }
+  #phone.shake { animation: shake .5s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake { 10%,90% { transform:translateX(-2px); } 20%,80% { transform:translateX(4px); } 30%,50%,70% { transform:translateX(-8px); } 40%,60% { transform:translateX(8px); } }
+  #phone .notch { position:absolute; top:12px; left:50%; width:96px; height:26px; margin-left:-48px; border-radius:20px; background:#000; }
+  #phone .clock { position:absolute; top:84px; left:0; right:0; text-align:center; font-size:68px; font-weight:200; letter-spacing:-.02em; }
+  #phone .date { position:absolute; top:168px; left:0; right:0; text-align:center; font-size:14px; color:var(--dim); }
+  #push { position:absolute; left:12px; right:12px; top:220px; padding:16px; border-radius:22px; background:rgba(233,236,242,.09); backdrop-filter:blur(14px);
+          opacity:0; transform:translateY(-260px) scale(.96); }
+  #push.in6 { animation: spring .85s forwards; }
+  @keyframes spring { 0% { opacity:0; transform:translateY(-260px) scale(.96); } 55% { opacity:1; transform:translateY(10px) scale(1.01); }
+                      75% { transform:translateY(-4px) scale(1); } 90% { transform:translateY(1px); } 100% { opacity:1; transform:none; } }
+  #push .app { display:flex; justify-content:space-between; font-size:11px; color:var(--dim); letter-spacing:.06em; }
+  #push .app b { color:var(--blue); font-weight:600; letter-spacing:.12em; }
+  #push .q { margin-top:10px; font-size:16px; font-weight:600; }
+  #push .amt { margin-top:4px; font-size:26px; font-weight:300; } #push .amt small { font-size:12px; color:var(--dim); margin-left:4px; }
+  #push .why { margin-top:8px; font-size:12.5px; line-height:1.45; color:rgba(233,236,242,.75); }
+  #push .btns { display:flex; gap:8px; margin-top:14px; }
+  #push .btns button { flex:1; padding:11px 0; border-radius:14px; font-size:13.5px; font-weight:500; border:1px solid var(--line); transition: transform .2s var(--ease), background .3s; }
+  #push .btns button:active { transform:scale(.96); }
+  #push .yes { color:var(--green); } #push .no { color:#fff; background:rgba(255,59,92,.85); border-color:transparent !important; }
+  #push .btns button.pressed { transform:scale(.94); }
+  #result6 { position:absolute; left:12px; right:12px; top:220px; text-align:center; opacity:0; transform:translateY(10px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+  #result6.show { opacity:1; transform:none; }
+  #result6 .ic { font-size:54px; font-weight:200; line-height:1; } #result6 .t1 { margin-top:12px; font-size:20px; font-weight:500; } #result6 .t2 { margin-top:8px; font-size:13px; color:var(--dim); line-height:1.5; }
+  #again6 { position:absolute; bottom:-46px; left:0; right:0; text-align:center; font-size:13px; color:var(--dim); }
+  #again6:hover { color:var(--fg); }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
     .screen, .alert, #toast, #dots button { transition-duration: .01ms !important; }
-    .in { animation-duration: .01ms !important; }
+    .in, .wave.go, #phone.shake, #push.in6 { animation-duration: .01ms !important; }
   }
 </style>
 </head>
@@ -112,6 +154,35 @@
   <div id="netInfo"></div>
 </section>
 
+<!-- 6. ЭТО БЫЛИ ВЫ? -->
+<section class="screen" data-screen="ask" data-title="Это были вы?">
+  <div id="askL">
+    <h1>Это были вы?</h1>
+    <p>Если ИИ сомневается, клиент решает за секунду. Ответ сразу уходит в Click.</p>
+    <div id="steps">
+      <div data-s="1"><b>ИИ заметил</b> <span id="s1t">подозрительную операцию</span></div>
+      <div data-s="2"><b>Спросили клиента</b> push-уведомлением</div>
+      <div data-s="3"><b id="s3b">Ответ ушёл в Click</b> <span id="s3t"></span></div>
+    </div>
+  </div>
+  <div id="phoneWrap">
+    <div class="wave"></div><div class="wave w2"></div><div class="wave w3"></div>
+    <div id="phone">
+      <div class="notch"></div>
+      <div class="clock num" id="pClock">14:15</div><div class="date" id="pDate"></div>
+      <div id="push">
+        <div class="app"><b>CLICK</b><span>сейчас</span></div>
+        <div class="q">Это были вы?</div>
+        <div class="amt num" id="pAmt"></div>
+        <div class="why" id="pWhy"></div>
+        <div class="btns"><button class="yes" id="pYes">Да, это я</button><button class="no" id="pNo">Нет, заблокировать</button></div>
+      </div>
+      <div id="result6"></div>
+    </div>
+    <button id="again6">↻ следующий случай</button>
+  </div>
+</section>
+
 <!--SCREENS-->
 
 <div id="nav"><div id="dots"></div><div id="title"></div></div>
@@ -129,7 +200,7 @@ const C = { bg:'#0B0D12', red:'#FF3B5C', green:'#3DDC97', blue:'#2F80ED', fg:'#E
 const RULE_RU = {to_mule:'перевод дропу', mule_out:'пересылка дропа', cashout:'обнал', scam_shop:'скам-магазин', card_test:'тест карты',
   fail_split:'отказ и дробление', structuring:'дробление под лимит', mimicry:'мимикрия', takeover:'захват аккаунта', night_big:'ночь, крупная сумма',
   new_cat_big:'новая категория', same_attack:'та же атака', anomaly:'аномалия'};
-const rulesRu = r => (r || '').split(/[,;]/).filter(Boolean).map(x => RULE_RU[x] || x).join(' · ');
+const rulesRu = r => [...new Set((r || '').split(/[,;]/).filter(Boolean).map(x => RULE_RU[x] || x))].join(' · ');
 let STATS = null;
 const statsP = api('/api/stats').then(s => (STATS = s)).catch(() => null);
 
@@ -414,6 +485,75 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
     },
     demo() { setTimeout(demoStep, 3000); },
     leave() { running = false; cancelAnimationFrame(raf); clearInterval(demoTimer); parts = []; }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  6. ЭТО БЫЛИ ВЫ?
+(() => {
+  const push = $('#push'), res = $('#result6'), phone = $('#phone');
+  let items = [], k = 0, cur6 = null, timers = [], answered = false;
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  const step = (n, cls) => document.querySelectorAll('#steps div').forEach(d => {
+    const s = +d.dataset.s; d.classList.toggle('on', s <= n); d.classList.remove('red', 'grn'); if (s === n && cls) d.classList.add(cls); });
+
+  async function load() {
+    const d = await api('/api/transactions?risk=' + encodeURIComponent('Подозрительный') + '&size=40');
+    items = (d.items || []).filter(t => t.amount > 0);
+    if (!items.length) throw new Error('empty');
+  }
+  function show() {
+    clear(); answered = false; cur6 = items[k++ % items.length];
+    res.classList.remove('show'); push.classList.remove('in6'); push.style.opacity = ''; void push.offsetWidth;
+    document.querySelectorAll('#phoneWrap .wave').forEach(w => w.classList.remove('go'));
+    const ts = new Date(String(cur6.timestamp).replace(' ', 'T'));
+    $('#pClock').textContent = isNaN(ts) ? '' : ts.toTimeString().slice(0, 5);
+    $('#pDate').textContent = isNaN(ts) ? '' : ts.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'});
+    $('#pAmt').innerHTML = `${fmt(cur6.amount)}<small>сум · ${cur6.type === 'p2p' ? 'перевод' : esc(cur6.category || 'оплата')}</small>`;
+    const why = cur6.explain_ai || cur6.explain || rulesRu(cur6.reasons);
+    const w2 = why.split(/;\s*/).slice(0, 2).join('; ');
+    $('#pWhy').textContent = w2.charAt(0).toUpperCase() + w2.slice(1);
+    $('#s1t').textContent = '· ' + (rulesRu(cur6.reasons) || 'подозрительная операция');
+    $('#s3b').textContent = 'Ответ ушёл в Click'; $('#s3t').textContent = '';
+    step(1);
+    later(() => { push.classList.add('in6'); beep('tick'); step(2); }, RM ? 0 : 900);
+  }
+  async function answer(block) {
+    if (answered || !cur6) return; answered = true;
+    const btn = block ? $('#pNo') : $('#pYes'); btn.classList.add('pressed'); setTimeout(() => btn.classList.remove('pressed'), 200);
+    if (block) {
+      phone.classList.remove('shake'); void phone.offsetWidth; phone.classList.add('shake');
+      document.querySelectorAll('#phoneWrap .wave').forEach(w => { w.classList.remove('go'); void w.offsetWidth; w.classList.add('go'); });
+      beep('alert');
+    } else beep('tick');
+    let r = null;
+    try { r = await api('/api/click/alert', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({transaction_id: cur6.transaction_id, action: block ? 'block' : 'confirm_client',
+                            comment: block ? 'клиент: «Нет, заблокировать»' : 'клиент: «Да, это я»'})}); }
+    catch (e) { r = null; }
+    push.style.opacity = '0'; push.classList.remove('in6');
+    res.innerHTML = block
+      ? `<div class="ic" style="color:var(--red)">✕</div><div class="t1">Операция заблокирована</div><div class="t2">Карта временно заморожена.<br>Деньги остались у вас.</div>`
+      : `<div class="ic" style="color:var(--green)">✓</div><div class="t1">Спасибо, подтверждено</div><div class="t2">Операция проведена.<br>ИИ запомнит это поведение.</div>`;
+    res.classList.add('show');
+    step(3, block ? 'red' : 'grn');
+    $('#s3b').textContent = block ? 'Алерт отправлен в Click' : 'Подтверждение отправлено в Click';
+    $('#s3t').textContent = r ? '· ' + r.alert_id : '· сервер недоступен';
+    toast(r ? `<b>Click</b> · ${block ? 'Алерт отправлен в Click' : 'Подтверждение отправлено'} · ${esc(r.alert_id)}` : 'Не удалось связаться с сервером');
+  }
+  $('#pNo').onclick = () => answer(true);
+  $('#pYes').onclick = () => answer(false);
+  $('#again6').onclick = () => show();
+  function autopilot() {   // демо: показать push, «Нет», следующий случай, «Да»
+    later(() => answer(true), 6000);
+    later(() => { show(); later(() => answer(false), 6000); }, 18000);
+  }
+  SCREENS.ask = {
+    async enter() { if (!items.length) await load(); show(); if (demo) autopilot(); },
+    demo() { autopilot(); },
+    leave() { clear(); }
   };
 })();
 </script>
