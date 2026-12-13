@@ -10,27 +10,35 @@
   :root { --bg:#0B0D12; --red:#FF3B5C; --green:#3DDC97; --blue:#2F80ED; --fg:#E9ECF2; --dim:rgba(233,236,242,.46); --line:rgba(233,236,242,.10);
           --ease:cubic-bezier(.2,.8,.2,1); }
   * { box-sizing:border-box; margin:0; padding:0; }
-  html, body { height:100%; background:var(--bg); color:var(--fg); overflow:hidden;
+  html { scroll-behavior:smooth; } html, body { background:var(--bg); color:var(--fg); overflow-x:hidden;
     font-family: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; -webkit-font-smoothing:antialiased; }
   button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
   .num { font-variant-numeric: tabular-nums; }
 
   /* каркас */
-  #brand { position:fixed; top:28px; left:36px; z-index:20; font-weight:600; letter-spacing:.02em; font-size:15px; }
-  #brand span { color:var(--dim); font-weight:400; margin-left:10px; }
-  #topright { position:fixed; top:22px; right:30px; z-index:20; display:flex; gap:18px; align-items:center; font-size:13px; color:var(--dim); }
-  #demoBtn { padding:8px 14px; border-radius:999px; border:1px solid var(--line); color:var(--fg); transition: border-color .3s var(--ease), background .3s; }
-  #demoBtn:hover { border-color:rgba(233,236,242,.3); }
-  #demoBtn.on { border-color:var(--blue); color:#fff; background:rgba(47,128,237,.12); }
-  #nav { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); z-index:20; display:flex; flex-direction:column; align-items:center; gap:12px; }
-  #dots { display:flex; gap:12px; }
-  #dots button { width:7px; height:7px; border-radius:50%; background:rgba(233,236,242,.22); transition: transform .4s var(--ease), background .4s; }
-  #dots button.on { background:var(--fg); transform:scale(1.5); }
-  #title { font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
-  #progress { position:fixed; left:0; bottom:0; height:2px; background:var(--blue); width:100%; transform-origin:left; transform:scaleX(0); z-index:20; opacity:.8; }
 
-  .screen { position:fixed; inset:0; opacity:0; transform:scale(.98); pointer-events:none; transition: opacity .7s var(--ease), transform .7s var(--ease); }
-  .screen.active { opacity:1; transform:scale(1); pointer-events:auto; }
+  /* сайт: секции идут одна за другой, анимации запускаются, когда секция видна */
+  .screen { position:relative; height:100vh; min-height:720px; overflow:hidden; border-top:1px solid var(--line); }
+  .screen:first-of-type { border-top:0; }
+  .screen > * { transition: opacity .8s var(--ease); }
+  .screen:not(.seen) > * { opacity:0; }
+  #hdr { position:fixed; top:0; left:0; right:0; height:64px; z-index:30; display:flex; align-items:center; gap:34px; padding:0 36px;
+         background:rgba(11,13,18,.72); backdrop-filter:blur(12px); border-bottom:1px solid var(--line); }
+  #hdr .logo { font-weight:600; font-size:16px; letter-spacing:.01em; white-space:nowrap; }
+  #hdr .logo i { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--red); margin-right:10px; box-shadow:0 0 12px var(--red); }
+  #hdr nav { display:flex; gap:26px; flex:1; }
+  #hdr nav a { color:var(--dim); text-decoration:none; font-size:14px; transition: color .3s; }
+  #hdr nav a:hover, #hdr nav a.on { color:var(--fg); }
+  .btn { display:inline-block; padding:10px 18px; border-radius:999px; font-size:14px; text-decoration:none; color:var(--fg); border:1px solid rgba(233,236,242,.22); transition: border-color .3s, background .3s; white-space:nowrap; }
+  .btn:hover { border-color:rgba(233,236,242,.5); }
+  .btn.blue { background:var(--blue); border-color:var(--blue); color:#fff; } .btn.blue:hover { background:#3d8bf0; }
+  #hero { position:absolute; left:8vw; top:17vh; max-width:640px; z-index:2; }
+  #hero .eb { font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--red); }
+  #hero h1 { margin-top:18px; font-size:clamp(36px, 3.9vw, 62px); font-weight:200; letter-spacing:-.03em; line-height:1.04; }
+  #hero p { margin-top:20px; font-size:18px; line-height:1.55; color:rgba(233,236,242,.7); max-width:540px; }
+  #hero .cta { margin-top:30px; display:flex; gap:12px; flex-wrap:wrap; }
+  footer { padding:56px 8vw 64px; border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:30px; flex-wrap:wrap; color:var(--dim); font-size:14px; line-height:1.7; }
+  footer b { color:var(--fg); font-weight:600; } footer a { color:var(--fg); text-decoration:none; border-bottom:1px solid var(--line); }
   .headline { position:absolute; left:36px; top:96px; max-width:640px; pointer-events:none; }
   .headline h1 { font-weight:300; font-size:44px; line-height:1.1; letter-spacing:-.02em; }
   .headline p { margin-top:14px; color:var(--dim); font-size:16px; line-height:1.5; }
@@ -40,7 +48,7 @@
 
   /* экран 1 — поток */
   #flowCanvas { position:absolute; inset:0; width:100%; height:100%; }
-  #counters { position:absolute; top:92px; left:0; right:0; display:flex; justify-content:center; gap:9vw; pointer-events:none; }
+  #counters { position:absolute; bottom:84px; left:8vw; right:8vw; display:flex; justify-content:space-between; gap:4vw; pointer-events:none; z-index:2; }
   .counter .v { font-size:clamp(40px, 5.4vw, 84px); font-weight:200; letter-spacing:-.03em; line-height:1; }
   .counter .l { margin-top:10px; font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); }
   .counter.red .v { color:var(--red); } .counter.green .v { color:var(--green); }
@@ -210,10 +218,19 @@
   .stp::before { content:""; position:absolute; left:0; top:2px; width:7px; height:7px; border-radius:50%; background:var(--fg); }
   .stp b { font-size:16px; font-weight:500; } .stp p { margin-top:6px; font-size:13px; color:var(--dim); line-height:1.5; }
 
+  @media (max-width: 900px) {
+    #hdr nav { display:none; } #hdr { gap:12px; padding:0 18px; }
+    #hero { left:6vw; right:6vw; top:110px; } #counters { flex-wrap:wrap; justify-content:flex-start; gap:24px; }
+    #askL { position:relative; left:auto; top:auto; transform:none; padding:100px 6vw 0; }
+    #phoneWrap { right:50%; margin-right:-155px; top:auto; bottom:60px; margin-top:0; }
+    #ask { height:auto; min-height:1250px; } #kpis, #pipe { grid-template-columns:1fr 1fr; } #pipe::before, #pipe .run { display:none; }
+    #atkRules, #netInfo { display:none; } #atkRows { width:84vw; }
+  }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
-    .screen, .alert, #toast, #dots button { transition-duration: .01ms !important; }
+    .screen > *, .alert, #toast { transition-duration: .01ms !important; } html { scroll-behavior:auto; }
     .in, .wave.go, #phone.shake, #push.in6, #stamp.hit { animation-duration: .01ms !important; }
     #mapSvg .pulse.on { animation: none !important; opacity:.6; }
     #mapSvg .arc, .arow, .arow .bar i, .sch, .sch .tr i { transition-duration: .01ms !important; }
@@ -221,12 +238,21 @@
 </style>
 </head>
 <body>
-<div id="brand">AstraDefend<span>антифрод с ИИ</span></div>
-<div id="topright"><span id="hint">← → · 1–6</span><button id="demoBtn" title="Автопилот: все экраны по ~45 с">▶ Демо-режим</button></div>
+<header id="hdr">
+  <div class="logo"><i></i>AstraDefend</div>
+  <nav id="menu"></nav>
+  <a class="btn" href="/classic">Панель аналитика →</a>
+</header>
 
 <!-- 1. ПОТОК -->
-<section class="screen" data-screen="flow" data-title="Поток">
+<section class="screen" id="flow" data-screen="flow" data-title="Поток">
   <canvas id="flowCanvas"></canvas>
+  <div id="hero">
+    <div class="eb">Антифрод с ИИ для Click</div>
+    <h1>Останавливаем мошенников, пока деньги ещё у клиента</h1>
+    <p>AstraDefend проверяет каждую операцию, объясняет решение человеческим языком и спрашивает клиента: «Это были вы?»</p>
+    <div class="cta"><a class="btn blue" href="#net">Как это работает ↓</a><a class="btn" href="#ask">Попробовать push</a></div>
+  </div>
   <div id="counters">
     <div class="counter"><div class="v num" id="cN">0</div><div class="l">проверено операций</div></div>
     <div class="counter red"><div class="v num" id="cM">0</div><div class="l">заблокировано</div></div>
@@ -237,7 +263,7 @@
 </section>
 
 <!-- 2. СЕТЬ ДРОПОВ -->
-<section class="screen" data-screen="net" data-title="Сеть дропов">
+<section class="screen" id="net" data-screen="net" data-title="Сеть дропов">
   <canvas id="netCanvas"></canvas>
   <div class="headline"><div class="big num"><em id="netN">0</em> дропов</div><p id="netSub">Деньги жертв проходят через цепочку подставных счетов и уходят в обнал. Нажмите на дроп.</p></div>
   <div id="netCols"></div>
@@ -245,7 +271,7 @@
 </section>
 
 <!-- 3. АТАКА НА КЛИЕНТА -->
-<section class="screen" data-screen="attack" data-title="Атака на клиента">
+<section class="screen" id="attack" data-screen="attack" data-title="Атака на клиента">
   <div id="atkHead"><h1 id="atkH">Атака на клиента</h1><p id="atkP"></p></div>
   <div id="atkRows"></div>
   <div id="atkRules"></div>
@@ -254,20 +280,20 @@
 </section>
 
 <!-- 4. КАРТА -->
-<section class="screen" data-screen="map" data-title="Карта">
+<section class="screen" id="map" data-screen="map" data-title="Карта">
   <svg id="mapSvg"></svg>
   <div id="mapHead"><h1 id="mapH">Невозможные перемещения</h1><p id="mapP"></p></div>
   <div id="mapLegend"><span><i style="background:var(--red)"></i>заблокировано</span><span><i style="background:rgba(233,236,242,.4)"></i>замечено, проверено</span><span><i style="background:var(--red);width:6px;height:6px;border-radius:50%;vertical-align:1px"></i>точка обнала</span></div>
 </section>
 
 <!-- 5. СХЕМЫ -->
-<section class="screen" data-screen="schemes" data-title="Схемы">
+<section class="screen" id="schemes" data-screen="schemes" data-title="Схемы">
   <div id="schHead"><h1 id="schH">Схемы мошенничества</h1><p id="schP"></p></div>
   <div id="schList"></div>
 </section>
 
 <!-- 6. ЭТО БЫЛИ ВЫ? -->
-<section class="screen" data-screen="ask" data-title="Это были вы?">
+<section class="screen" id="ask" data-screen="ask" data-title="Это были вы?">
   <div id="askL">
     <h1>Это были вы?</h1>
     <p>Если ИИ сомневается, клиент решает за секунду. Ответ сразу уходит в Click.</p>
@@ -296,7 +322,7 @@
 </section>
 
 <!-- 7. ИТОГ -->
-<section class="screen" data-screen="end" data-title="Итог">
+<section class="screen" id="end" data-screen="end" data-title="Итог">
   <div id="endWrap">
     <h1>Ловим мошенников — <em>не мешая честным клиентам</em></h1>
     <div id="kpis"></div>
@@ -311,8 +337,10 @@
 
 <!--SCREENS-->
 
-<div id="nav"><div id="dots"></div><div id="title"></div></div>
-<div id="progress"></div>
+<footer>
+  <div><b>AstraDefend</b> · антифрод с ИИ · IHL Hackathon 2026<br>Правила ядра → детектор аномалий → объяснение ИИ → алерт в Click</div>
+  <div><a href="/classic">Панель аналитика</a> · <a href="/docs">API</a> · <a href="https://github.com/Troxter222/AstraDefend">GitHub</a></div>
+</footer>
 <div id="toast"></div>
 
 <script>
@@ -382,42 +410,24 @@ function beep(kind = 'alert') {
 
 // =====================================================================================  навигация
 const SCREENS = {};   // name -> {enter(sec), leave(sec)}
-let order = [], cur = -1, demo = false, demoT0 = 0;
-const DEMO_MS = 45000;
-function go(i) {
-  if (!order.length) return;
-  i = (i + order.length) % order.length; if (i === cur) return;
-  const prev = order[cur], next = order[i];
-  if (prev) { prev.sec.classList.remove('active'); try { SCREENS[prev.name].leave?.(prev.sec); } catch (e) { console.warn(e); } }
-  next.sec.classList.add('active'); cur = i;
-  document.querySelectorAll('#dots button').forEach((b, k) => b.classList.toggle('on', k === i));
-  $('#title').textContent = `${i + 1} · ${next.sec.dataset.title}`;
-  history.replaceState(null, '', location.pathname + location.search + '#' + (i + 1));
-  Promise.resolve().then(() => SCREENS[next.name].enter?.(next.sec)).catch(e => { console.warn(e); empty(next.sec, 'Данные для экрана недоступны'); });
-  demoT0 = performance.now();
+let order = [], cur = -1, demo = false;
+// сайт: секция «включается», когда видна на экране, и останавливает анимации, когда уходит
+function initSite() {
+  order = [...document.querySelectorAll('.screen')].filter(s => SCREENS[s.dataset.screen]).map(sec => ({sec, name: sec.dataset.screen, on: false}));
+  const MENU = {net: 'Как это работает', attack: 'Атака', map: 'Карта', schemes: 'Схемы', ask: 'Push клиенту', end: 'Результаты'};
+  $('#menu').innerHTML = order.filter(o => MENU[o.name]).map(o => `<a href="#${o.sec.id}" data-n="${o.name}">${MENU[o.name]}</a>`).join('');
+  const start = o => { if (o.on) return; o.on = true; o.sec.classList.add('seen');
+    Promise.resolve().then(() => SCREENS[o.name].enter?.(o.sec)).catch(e => { console.warn(e); empty(o.sec, 'Данные для раздела недоступны'); }); };
+  const stop = o => { if (!o.on) return; o.on = false; try { SCREENS[o.name].leave?.(o.sec); } catch (e) { console.warn(e); } };
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    const o = order.find(x => x.sec === e.target);
+    if (e.intersectionRatio >= .35) { start(o); cur = order.indexOf(o);
+      document.querySelectorAll('#menu a').forEach(a => a.classList.toggle('on', a.dataset.n === o.name)); }
+    else if (e.intersectionRatio === 0) stop(o);
+  }), {threshold: [0, .35]});
+  order.forEach(o => io.observe(o.sec));
 }
-function initNav() {
-  order = [...document.querySelectorAll('.screen')].filter(s => SCREENS[s.dataset.screen]).map(sec => ({sec, name: sec.dataset.screen}));
-  $('#dots').innerHTML = order.map((o, i) => `<button title="${o.sec.dataset.title}" aria-label="${i + 1}"></button>`).join('');
-  $('#hint').textContent = `← → · 1–${order.length} · D`;
-  document.querySelectorAll('#dots button').forEach((b, i) => b.onclick = () => go(i));
-  addEventListener('keydown', e => {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { go(cur + 1); e.preventDefault(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(cur - 1);
-    else if (/^[1-9]$/.test(e.key) && +e.key <= order.length) go(+e.key - 1);
-    else if ('dDвВ'.includes(e.key)) toggleDemo();
-  });
-  $('#demoBtn').onclick = toggleDemo;
-  const h = parseInt(location.hash.slice(1)); go(h >= 1 && h <= order.length ? h - 1 : 0);
-  if (new URLSearchParams(location.search).get('demo')) toggleDemo();
-  requestAnimationFrame(function tick(t) {
-    if (demo) { const k = (t - demoT0) / DEMO_MS; $('#progress').style.transform = `scaleX(${Math.min(1, k)})`; if (k >= 1) go(cur + 1); }
-    requestAnimationFrame(tick);
-  });
-}
-function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').classList.toggle('on', demo);
-  $('#demoBtn').textContent = demo ? '■ Демо-режим' : '▶ Демо-режим'; $('#progress').style.transform = 'scaleX(0)';
-  if (demo) SCREENS[order[cur]?.name]?.demo?.(order[cur].sec); }
+function go(i) { order[(i + order.length) % order.length]?.sec.scrollIntoView({behavior: 'instant'}); }   // для проверок/ссылок
 </script>
 
 <script>
@@ -426,7 +436,7 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
   const cv = $('#flowCanvas'), alerts = $('#alerts');
   const MAX = 800;                     // потолок частиц
   const RATE = 16;                     // частиц в секунду
-  let P = [], queue = [], raf = 0, last = 0, acc = 0, running = false, cards = [], loading = false;
+  let P = [], queue = [], raf = 0, last = 0, acc = 0, running = false, cards = [], loading = false, slot = 0;
 
   async function refill() {
     if (loading) return; loading = true;
@@ -442,7 +452,7 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
   }
   function card(p, w, h) {
     const el = document.createElement('div'); el.className = 'alert';
-    const x = Math.min(w - 370, Math.max(30, p.x - 40)), y = Math.min(h - 280, Math.max(250, p.y - 10));
+    const x = Math.min(w - 370, Math.max(30, p.x - 40)), y = Math.max(90, h * .5 - 300) + (slot++ % 2) * 200;   // две «полки» над счётчиками, карточки не наезжают друг на друга
     el.style.left = x + 'px'; el.style.top = y + 'px';
     const tx = p.tx, txt = tx.explain_ai || tx.explain || 'Поведение сильно отличается от обычного для клиента.';
     el.innerHTML = `<div class="k">${tx.source === 'llm' ? 'ИИ · заблокировано' : 'заблокировано'} · балл ${tx.score}</div>
@@ -452,7 +462,7 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('show')));
     typewrite(el.querySelector('.t'), txt.charAt(0).toUpperCase() + txt.slice(1));
     beep('alert');
-    while (cards.length > 3) { const o = cards.shift(); o.classList.add('gone'); setTimeout(() => o.remove(), 900); }
+    while (cards.length > 2) { const o = cards.shift(); o.classList.add('gone'); setTimeout(() => o.remove(), 900); }
     setTimeout(() => { if (el.isConnected) { el.classList.add('gone'); setTimeout(() => el.remove(), 900); cards = cards.filter(c => c !== el); } }, 9000);
   }
   function frame(t) {
@@ -620,7 +630,7 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
       if (RM) { sim.tick(400); draw(0); return; }
       sim.alpha(Math.max(sim.alpha(), .4));
       running = true; last = 0; raf = requestAnimationFrame(frame);
-      clearInterval(demoTimer); demoTimer = setInterval(() => { if (demo && running) demoStep(); }, 8000);
+      clearTimeout(demoTimer); demoTimer = setTimeout(() => { if (running && !focus) demoStep(); }, 3500);   // сам раскрываем крупнейшую цепочку
     },
     demo() { setTimeout(demoStep, 3000); },
     leave() { running = false; cancelAnimationFrame(raf); clearInterval(demoTimer); parts = []; }
@@ -892,6 +902,6 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
 
 <!--SCREEN_SCRIPTS-->
 
-<script>initNav();</script>
+<script>initSite();</script>
 </body>
 </html>
