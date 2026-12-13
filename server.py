@@ -323,7 +323,7 @@ async def detective_run():
 
 # ---------------------------------------------------------------- поток (SSE)
 @app.get("/api/stream")
-async def stream(request: Request, speed: float = 600.0, normal_every: int = 25, start: str = ""):
+async def stream(request: Request, speed: float = 600.0, normal_every: int = 25, start: str = "", limit: int = 0):
     """Проигрывает операции во времени. speed — во сколько раз быстрее реального времени.
     Отдаёт все «Подозрительные» и «Простые» + каждую normal_every-ю обычную (иначе поток будет нечитаемым)."""
     s = S["df"]
@@ -331,6 +331,8 @@ async def stream(request: Request, speed: float = 600.0, normal_every: int = 25,
         s = s[s.ts >= pd.Timestamp(start)]
     keep = (s.risk != "Лёгкий") | (np.arange(len(s)) % max(normal_every, 1) == 0)
     rows = s[keep]
+    if limit:
+        rows = rows.head(limit)
 
     async def gen():
         prev = None

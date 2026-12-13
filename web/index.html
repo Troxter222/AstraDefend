@@ -35,6 +35,7 @@
   table td, table th { padding:.45rem .6rem; }
   .vis-net { background: #0c1426; border-radius: 12px; border:1px solid var(--line); }
   .leaflet-container { background:#0c1426; border-radius: 12px; }
+  .dark-tiles { filter: invert(1) hue-rotate(200deg) brightness(.85) contrast(.9) saturate(.6); }
   .click-chip { background: rgba(59,130,246,.15); color:#93c5fd; border:1px solid rgba(59,130,246,.4); }
 </style>
 </head>
@@ -244,7 +245,8 @@ function beep() {
 $('#btnStream').onclick = () => {
   if (es) { es.close(); es = null; $('#btnStream').textContent = '▶ Запустить поток'; $('#liveDot').style.visibility = 'hidden'; return; }
   audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-  es = new EventSource('/api/stream?speed=' + $('#speed').value);
+  const U = new URLSearchParams(location.search), extra = ['start', 'limit'].filter(k => U.get(k)).map(k => '&' + k + '=' + encodeURIComponent(U.get(k))).join('');
+  es = new EventSource('/api/stream?speed=' + $('#speed').value + extra);
   $('#btnStream').textContent = '⏸ Пауза'; $('#liveDot').style.visibility = 'visible';
   es.addEventListener('tx', e => onTx(JSON.parse(e.data)));
   es.addEventListener('end', () => { es.close(); es = null; $('#btnStream').textContent = '▶ Запустить поток'; toast('Поток проигран до конца'); });
@@ -310,12 +312,17 @@ function showPush(t) {
 const ROLE_COLOR = r => r.includes('обнал') ? '#d946ef' : r.includes('скам') ? '#d946ef' : r.includes('дроп 1') ? '#ef4444' : r.includes('дроп 2') ? '#fb923c' : r === 'жертва' ? '#38bdf8' : r === 'мерчант' ? '#a78bfa' : '#64748b';
 function drawPath(el, path, mini) {
   if (!el || !path || !path.nodes.length) { if (el) el.innerHTML = '<div class="text-xs text-slate-500 p-2">путь не найден</div>'; return; }
-  const nodes = new vis.DataSet(path.nodes.map(n => ({id: n.id, label: mini ? n.role : n.label, color: {background: ROLE_COLOR(n.role), border: '#0c1426'},
-    shape: n.kind === 'm' ? 'box' : 'dot', size: 14, font: {color: '#e5e9f5', size: mini ? 11 : 13}})));
+  // цепочка линейная: ставим узлы в ряд по порядку (зигзагом по y, чтобы подписи не налезали)
+  const step = mini ? 120 : 220;
+  const nodes = new vis.DataSet(path.nodes.map((n, i) => ({id: n.id, label: mini ? n.role : n.label, color: {background: ROLE_COLOR(n.role), border: '#0c1426'},
+    x: i * step, y: mini ? 0 : (i % 2 ? 40 : -40), fixed: true,
+    shape: n.kind === 'm' ? 'box' : 'dot', size: mini ? 12 : 20, font: {color: '#e5e9f5', size: mini ? 13 : 16}, margin: mini ? 5 : 10})));
   const edges = new vis.DataSet(path.edges.map((e, i) => ({id: i, from: e.source, to: e.target, arrows: 'to', label: mini ? fmt(e.amount / 1000) + 'k' : fmt(e.amount) + ' сум\n' + e.ts.slice(5, 16),
-    font: {color: '#9fb0d0', size: 10, strokeWidth: 0}, color: '#ef4444', smooth: {type: 'curvedCW', roundness: .1}})));
-  const net = new vis.Network(el, {nodes, edges}, {layout: {hierarchical: {direction: 'LR', levelSeparation: mini ? 95 : 150}}, physics: false, interaction: {zoomView: !mini, dragView: !mini}});
-  net.once('afterDrawing', () => net.fit({animation: false}));
+    font: {color: '#cbd5e1', size: mini ? 10 : 14, strokeWidth: 0}, color: '#ef4444', width: mini ? 1 : 2.5, smooth: {type: 'curvedCW', roundness: .1}})));
+  const net = new vis.Network(el, {nodes, edges}, {physics: false, interaction: {zoomView: !mini, dragView: !mini}});
+  // контейнер мог получить итоговый размер уже после создания сети (модалка/карточка) — пересчитываем
+  const refit = () => { net.setSize(el.clientWidth + 'px', el.clientHeight + 'px'); net.redraw(); net.fit({animation: false}); };
+  requestAnimationFrame(refit); setTimeout(refit, 150);
 }
 
 // ---------------- модалка операции
@@ -383,8 +390,9 @@ async function loadGraph() {
 // ---------------- карта
 async function loadMap() {
   const d = await api('/api/map');
+  d.travels.sort((a, b) => b.flagged - a.flagged || b.speed - a.speed);
   const map = window._map = L.map('map').setView([41.0, 66.5], 6);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {attribution: '© OpenStreetMap, © CARTO', maxZoom: 18}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '© OpenStreetMap', maxZoom: 18, className: 'dark-tiles'}).addTo(map);
   d.merchants.forEach(m => L.circleMarker([m.lat, m.lon], {radius: 3 + Math.min(10, Math.sqrt(m.n) / 2), color: m.cashout ? '#d946ef' : m.flagged ? '#ef4444' : '#3b82f6', weight: 1, fillOpacity: .55})
     .bindPopup(`<b>${esc(m.id)}</b><br>${esc(m.cat)}<br>операций: ${m.n}, подозрительных: ${m.flagged}${m.cashout ? '<br><b>мерчант-обнал</b>' : ''}`).addTo(map));
   d.travels.forEach(t => L.polyline([t.from_, t.to], {color: t.flagged ? '#ef4444' : '#f59e0b', weight: t.flagged ? 2.5 : 1.5, dashArray: '6 6', opacity: .85})
