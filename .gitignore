@@ -13,3 +13,7 @@ click_alerts_log.jsonl
 data/
 data_demo/
 *.zip
+llm_cache.jsonl
+llm_stage*.csv
+detective_stage*.json
+team_*_stage*.csv
