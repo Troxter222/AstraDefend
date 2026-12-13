@@ -122,6 +122,36 @@
   #again6 { position:absolute; bottom:-46px; left:0; right:0; text-align:center; font-size:13px; color:var(--dim); }
   #again6:hover { color:var(--fg); }
 
+  /* экран 3 — атака на клиента */
+  #atkHead { position:absolute; left:8vw; top:96px; }
+  #atkHead h1 { font-size:clamp(36px, 4vw, 60px); font-weight:200; letter-spacing:-.02em; }
+  #atkHead p { margin-top:10px; color:var(--dim); font-size:15px; }
+  #atkRows { position:absolute; left:8vw; top:230px; width:58vw; }
+  .arow { display:grid; grid-template-columns: 150px 170px 1fr; align-items:center; gap:18px; height:40px; border-bottom:1px solid var(--line);
+          opacity:0; transform:translateX(-14px); transition: opacity .55s var(--ease), transform .55s var(--ease); }
+  .arow.show { opacity:1; transform:none; }
+  .arow .tm { font-size:13px; color:var(--dim); } .arow .am { font-size:20px; font-weight:300; text-align:right; }
+  .arow .bar { position:relative; height:100%; }
+  .arow .bar i { position:absolute; left:0; top:50%; height:4px; margin-top:-2px; width:calc(100% - 56px); transform-origin:left; transform:scaleX(0); background:var(--green); opacity:.7;
+                 transition: transform .7s var(--ease); border-radius:2px; }
+  .arow.show .bar i { transform:scaleX(var(--k)); }
+  .arow .bar em { position:absolute; right:0; top:50%; transform:translateY(-50%); font-style:normal; font-size:12px; color:var(--dim); }
+  .arow.bad .am { color:var(--red); } .arow.bad .bar i { background:var(--red); opacity:1; }
+  .arow.target { height:58px; } .arow.target .am { font-size:30px; }
+  #atkMed { position:absolute; top:0; bottom:0; width:0; border-left:1px dashed rgba(233,236,242,.25); pointer-events:none; }
+  #atkMed span { position:absolute; top:-22px; left:-40px; width:80px; text-align:center; font-size:11px; color:var(--dim); white-space:nowrap; }
+  #atkRules { position:absolute; right:7vw; top:230px; width:240px; }
+  #atkRules div { padding:7px 0 7px 16px; font-size:14px; color:rgba(233,236,242,.28); border-left:1px solid var(--line); transition: color .5s var(--ease), border-color .5s; }
+  #atkRules div.hit { color:var(--red); border-left:2px solid var(--red); }
+  #atkRules .cap { color:var(--dim); font-size:11px; letter-spacing:.18em; text-transform:uppercase; border:0; padding-bottom:12px; }
+  #stamp { position:absolute; right:9vw; bottom:110px; padding:14px 26px; border:3px solid var(--red); color:var(--red); font-size:30px; font-weight:800; letter-spacing:.06em;
+           transform:rotate(-8deg) scale(1.8); opacity:0; pointer-events:none; }
+  #stamp.hit { animation: stamp .5s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes stamp { 0% { opacity:0; transform:rotate(-8deg) scale(1.8); } 70% { opacity:1; transform:rotate(-8deg) scale(.96); } 100% { opacity:1; transform:rotate(-8deg) scale(1); } }
+  #atkWhy { position:absolute; left:8vw; bottom:110px; width:52vw; font-size:17px; line-height:1.5; color:rgba(233,236,242,.88); min-height:52px; }
+  #atkWhy b { color:var(--red); font-weight:500; font-size:12px; letter-spacing:.18em; text-transform:uppercase; display:block; margin-bottom:6px; opacity:0; transition: opacity .5s; }
+  #atkWhy.on b { opacity:1; }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
@@ -152,6 +182,15 @@
   <div class="headline"><div class="big num"><em id="netN">0</em> дропов</div><p id="netSub">Деньги жертв проходят через цепочку подставных счетов и уходят в обнал. Нажмите на дроп.</p></div>
   <div id="netCols"></div>
   <div id="netInfo"></div>
+</section>
+
+<!-- 3. АТАКА НА КЛИЕНТА -->
+<section class="screen" data-screen="attack" data-title="Атака на клиента">
+  <div id="atkHead"><h1 id="atkH">Атака на клиента</h1><p id="atkP"></p></div>
+  <div id="atkRows"></div>
+  <div id="atkRules"></div>
+  <div id="atkWhy"><b>объяснение ИИ</b><span id="atkWhyT"></span></div>
+  <div id="stamp">ЗАБЛОКИРОВАНО ИИ</div>
 </section>
 
 <!-- 6. ЭТО БЫЛИ ВЫ? -->
@@ -554,6 +593,64 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
     async enter() { if (!items.length) await load(); show(); if (demo) autopilot(); },
     demo() { autopilot(); },
     leave() { clear(); }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  3. АТАКА НА КЛИЕНТА
+(() => {
+  let data = null, timers = [];
+  const later = (f, ms) => timers.push(setTimeout(f, ms));
+  const tsOf = t => new Date(String(t.timestamp).replace(' ', 'T')).getTime();
+
+  async function load() {
+    // единственный «выбор примера» на всю витрину: операция с максимальным баллом среди тех, где сработал card_test
+    let d = await api('/api/transactions?rule=card_test&size=1');
+    if (!d.items?.length) d = await api('/api/transactions?size=1');
+    const target = d.items?.[0]; if (!target) throw new Error('empty');
+    const tl = await api('/api/timeline/' + encodeURIComponent(target.client_id));
+    const all = (tl.items || []).slice().sort((a, b) => tsOf(a) - tsOf(b));
+    let ti = all.findIndex(t => t.transaction_id === target.transaction_id);
+    if (ti < 0) { all.push(target); ti = all.length - 1; }
+    const T = tsOf(all[ti]);
+    let win = all.filter((t, i) => i <= ti && T - tsOf(t) <= 24 * 3600e3);
+    if (win.length < 5) win = all.slice(Math.max(0, ti - 7), ti + 1);
+    win = win.slice(-10);
+    data = {target: all[ti], rows: win, median: tl.median || target.cli_med};
+  }
+  function render() {
+    const {target, rows, median} = data, max = Math.max(...rows.map(r => r.amount), median || 1);
+    const L = v => Math.max(.012, Math.sqrt(v / max));   // корень: мелкие тестовые списания видны, крупное — во всю ширину
+    const d = new Date(tsOf(target));
+    $('#atkP').textContent = `Клиент ${target.client_id} · обычная сумма ${fmt(median)} сум · ${d.toLocaleDateString('ru-RU', {day: 'numeric', month: 'long'})}`;
+    $('#atkRows').innerHTML = rows.map(r => {
+      const bad = r.is_fraud === 1 || (r.reasons || '').length > 0, tgt = r.transaction_id === target.transaction_id, k = median ? r.amount / median : 0;
+      return `<div class="arow ${bad ? 'bad' : ''} ${tgt ? 'target' : ''}" data-r="${esc(r.reasons || '')}">
+        <div class="tm num">${esc(String(r.timestamp).slice(5, 16).replace('-', '.').replace(' ', ' · '))}</div>
+        <div class="am num">${fmt(r.amount)}</div>
+        <div class="bar"><i style="--k:${L(r.amount).toFixed(3)}"></i>${k >= 2 ? `<em class="num">×${k >= 10 ? Math.round(k) : k.toFixed(1)}</em>` : ''}</div></div>`;
+    }).join('') + (median ? `<div id="atkMed" style="left:calc(356px + (100% - 412px) * ${L(median).toFixed(3)})"><span>обычно</span></div>` : '');
+    const keys = Object.keys(RULE_RU).filter(k => k !== 'anomaly');
+    $('#atkRules').innerHTML = `<div class="cap">правила</div>` + keys.map(k => `<div data-k="${k}">${RULE_RU[k]}</div>`).join('');
+    $('#stamp').classList.remove('hit'); $('#atkWhy').classList.remove('on'); $('#atkWhyT').textContent = '';
+  }
+  function play() {
+    const rows = [...document.querySelectorAll('.arow')], gap = RM ? 0 : 650;
+    rows.forEach((el, i) => later(() => {
+      el.classList.add('show');
+      const rs = el.dataset.r.split(/[,;]/).filter(Boolean);
+      rs.forEach(k => document.querySelector(`#atkRules [data-k="${k}"]`)?.classList.add('hit'));
+      if (rs.length) beep('tick');
+    }, 300 + i * gap));
+    const end = 300 + rows.length * gap + (RM ? 0 : 500);
+    later(() => { $('#stamp').classList.add('hit'); beep('alert'); }, end);
+    later(() => { $('#atkWhy').classList.add('on'); const t = data.target, s = t.explain_ai || t.explain || rulesRu(t.reasons);
+      typewrite($('#atkWhyT'), s.charAt(0).toUpperCase() + s.slice(1), 60); }, end + (RM ? 0 : 600));
+  }
+  SCREENS.attack = {
+    async enter() { if (!data) await load(); timers.forEach(clearTimeout); timers = []; render(); play(); },
+    leave() { timers.forEach(clearTimeout); timers = []; }
   };
 })();
 </script>
