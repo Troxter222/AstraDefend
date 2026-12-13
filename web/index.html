@@ -66,6 +66,20 @@
   #toast.show { opacity:1; transform:none; }
   #toast b { color:var(--blue); font-weight:600; }
 
+  /* экран 2 — сеть дропов */
+  #netCanvas { position:absolute; inset:0; width:100%; height:100%; cursor:default; }
+  #netCols { position:absolute; left:0; right:0; bottom:74px; height:20px; pointer-events:none; }
+  #netCols span { position:absolute; transform:translateX(-50%); font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
+  #netInfo { position:absolute; right:36px; top:96px; width:300px; padding-left:18px; border-left:1px solid var(--line); opacity:0; transform:translateX(12px);
+             transition: opacity .5s var(--ease), transform .5s var(--ease); pointer-events:none; }
+  #netInfo.show { opacity:1; transform:none; }
+  #netInfo .k { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--red); }
+  #netInfo .v { font-size:40px; font-weight:200; letter-spacing:-.02em; margin-top:8px; }
+  #netInfo .v small { font-size:13px; color:var(--dim); margin-left:6px; }
+  #netInfo .d { margin-top:10px; font-size:14px; line-height:1.55; color:rgba(233,236,242,.8); }
+  .headline .big { font-size:clamp(48px, 6vw, 92px); font-weight:200; letter-spacing:-.03em; line-height:1; }
+  .headline .big em { font-style:normal; color:var(--red); }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
@@ -88,6 +102,14 @@
   </div>
   <div id="alerts"></div>
   <div id="legend1"><span><i style="background:var(--green)"></i>честная операция</span><span><i style="background:var(--red)"></i>подозрительная — ИИ объясняет почему</span></div>
+</section>
+
+<!-- 2. СЕТЬ ДРОПОВ -->
+<section class="screen" data-screen="net" data-title="Сеть дропов">
+  <canvas id="netCanvas"></canvas>
+  <div class="headline"><div class="big num"><em id="netN">0</em> дропов</div><p id="netSub">Деньги жертв проходят через цепочку подставных счетов и уходят в обнал. Нажмите на дроп.</p></div>
+  <div id="netCols"></div>
+  <div id="netInfo"></div>
 </section>
 
 <!--SCREENS-->
@@ -270,6 +292,128 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
       running = true; last = 0; raf = requestAnimationFrame(frame);
     },
     leave() { running = false; cancelAnimationFrame(raf); }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  2. СЕТЬ ДРОПОВ
+(() => {
+  const sec = document.querySelector('[data-screen="net"]'), cv = $('#netCanvas'), info = $('#netInfo');
+  const COL = {victim: .12, mule1: .38, mule2: .62, cash: .86};
+  const NAME = {victim: 'жертвы', mule1: 'дроп 1-го уровня', mule2: 'дроп 2-го уровня', cash: 'обнал'};
+  let nodes = [], links = [], byId = {}, mules = {}, sim = null, raf = 0, running = false, W = 0, H = 0;
+  let focus = null, fadeT = 0, fadeDir = 0, fade = 0, parts = [], last = 0, demoTimer = 0, demoK = 0, loaded = false;
+  const MAXP = 700;
+
+  async function load() {
+    const g = await api('/api/graph');
+    if (!g.nodes?.length) throw new Error('empty');
+    nodes = g.nodes.map(n => ({...n})); byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+    (g.mules || []).forEach(m => mules[m.account] = m);
+    const agg = {};
+    for (const e of g.edges) { if (!byId[e.source] || !byId[e.target]) continue;
+      const k = e.source + '|' + e.target; const a = agg[k] ||= {source: e.source, target: e.target, amount: 0, n: 0, fraud: 0};
+      a.amount += e.amount; a.n++; a.fraud = 1; }   // весь граф — денежный след схемы
+    links = Object.values(agg);
+    const maxA = d3.max(links, l => l.amount) || 1;
+    links.forEach(l => { l.w = .5 + 5.5 * Math.sqrt(l.amount / maxA); l.rate = .4 + 2.6 * Math.sqrt(l.amount / maxA); l.acc = Math.random(); });
+    nodes.forEach(n => { n.out = 0; n.inn = 0; n.ins = []; n.outs = []; });
+    links.forEach(l => { byId[l.source].out += l.amount; byId[l.target].inn += l.amount; byId[l.source].outs.push(l); byId[l.target].ins.push(l); });
+    const maxN = d3.max(nodes, n => Math.max(n.inn, n.out)) || 1;
+    nodes.forEach(n => n.r = (n.group === 'victim' ? 2.5 : 4) + 9 * Math.sqrt(Math.max(n.inn, n.out) / maxN));
+    $('#netN').textContent = fmt(nodes.filter(n => n.group === 'mule1' || n.group === 'mule2').length);
+    const nc = nodes.filter(n => n.group === 'cash').length, vc = nodes.filter(n => n.group === 'victim').length;
+    $('#netSub').textContent = `${fmt(vc)} пострадавших → дропы → ${fmt(nc)} точек обнала. Толщина линии — сумма. Нажмите на дроп.`;
+    sim = d3.forceSimulation(nodes)
+      .force('link', d3.forceLink(links).id(d => d.id).distance(70).strength(.08))
+      .force('x', d3.forceX(d => COL[d.group] * W).strength(.6))
+      .force('y', d3.forceY(() => H * .56).strength(.05))
+      .force('charge', d3.forceManyBody().strength(-22))
+      .force('collide', d3.forceCollide(d => d.r + 3))
+      .alphaDecay(.015).stop();
+    nodes.forEach(n => { n.x = COL[n.group] * W + (Math.random() - .5) * 40; n.y = H * (.3 + Math.random() * .55); });
+    loaded = true;
+  }
+  function chain(n) {   // вся цепочка через узел: вверх к жертвам и вниз к обналу
+    const S = new Set([n.id]), L = new Set();
+    const walk = (id, dir) => { for (const l of byId[id][dir]) { const o = dir === 'ins' ? l.source.id : l.target.id;
+      if (!L.has(l)) { L.add(l); if (!S.has(o)) { S.add(o); walk(o, dir); } } } };
+    walk(n.id, 'ins'); walk(n.id, 'outs'); return {S, L};
+  }
+  function select(n) {
+    if (!n) { focus = null; fadeDir = -1; info.classList.remove('show'); return; }
+    focus = {n, ...chain(n)}; fadeDir = 1; beep('tick');
+    const m = mules[n.id], vict = [...focus.S].filter(id => byId[id].group === 'victim').length;
+    const cash = [...focus.S].filter(id => byId[id].group === 'cash').length;
+    info.innerHTML = n.group === 'cash'
+      ? `<div class="k">точка обнала</div><div class="v num">${fmt(n.inn)}<small>сум получено</small></div>
+         <div class="d">Деньги пришли через ${fmt(focus.S.size - 1 - vict)} дропов от ${fmt(vict)} жертв.</div>`
+      : `<div class="k">${NAME[n.group]}</div><div class="v num">${fmt(m?.in_amt ?? n.inn)}<small>сум получил</small></div>
+         <div class="d">${m ? `Переслал дальше ${Math.round((m.fwd_ratio || 0) * 100)}% почти сразу. ` : ''}Отправителей: ${fmt(m?.n_senders ?? n.ins.length)}.
+         Цепочка: ${fmt(vict)} жертв → ${fmt(cash)} ${cash === 1 ? 'точка' : 'точки'} обнала.</div>`;
+    info.classList.add('show');
+  }
+  function hit(x, y) { let best = null, bd = 1e9;
+    for (const n of nodes) { const d = Math.hypot(n.x - x, n.y - y); if (d < n.r + 8 && d < bd) { bd = d; best = n; } } return best; }
+  cv.addEventListener('click', e => { const r = cv.getBoundingClientRect(), n = hit(e.clientX - r.left, e.clientY - r.top);
+    select(n && n.group !== 'victim' ? (focus?.n === n ? null : n) : null); if (!RM) draw(0); });
+  cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(), n = hit(e.clientX - r.left, e.clientY - r.top);
+    cv.style.cursor = n && n.group !== 'victim' ? 'pointer' : 'default'; });
+
+  function cols() {
+    $('#netCols').innerHTML = Object.entries(COL).map(([g, x]) => `<span style="left:${x * 100}%">${NAME[g]}</span>`).join('');
+  }
+  function draw(dt) {
+    const {ctx, w, h} = fitCanvas(cv);
+    if (w !== W || h !== H) { W = w; H = h; sim?.force('x').x(d => COL[d.group] * W); sim?.force('y').y(() => H * .56); sim?.alpha(Math.max(sim.alpha(), .3)); }
+    if (sim && sim.alpha() > sim.alphaMin()) sim.tick();
+    fade = Math.max(0, Math.min(1, fade + fadeDir * dt / .5));
+    const ef = 1 - Math.pow(1 - fade, 3);
+    const on = l => !focus || focus.L.has(l), onN = n => !focus || focus.S.has(n.id);
+    ctx.clearRect(0, 0, w, h); ctx.lineCap = 'round';
+    for (const l of links) {
+      const a = on(l) ? (focus ? .25 + .35 * ef : .22) : .22 * (1 - .85 * ef);
+      ctx.globalAlpha = a; ctx.strokeStyle = l.fraud ? C.red : C.fg; ctx.lineWidth = l.w;
+      const s = l.source, t = l.target, mx = (s.x + t.x) / 2;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.bezierCurveTo(mx, s.y, mx, t.y, t.x, t.y); ctx.stroke();
+      if (dt && parts.length < MAXP) { l.acc += dt * l.rate * (focus && on(l) ? 2.5 : 1); while (l.acc >= 1) { l.acc--; parts.push({l, t: 0, v: .35 + Math.random() * .3}); } }
+    }
+    for (const p of parts) {
+      p.t += dt * p.v; const l = p.l, s = l.source, t = l.target, mx = (s.x + t.x) / 2, k = p.t, u = 1 - k;
+      const x = u*u*u*s.x + 3*u*u*k*mx + 3*u*k*k*mx + k*k*k*t.x, y = u*u*u*s.y + 3*u*u*k*s.y + 3*u*k*k*t.y + k*k*k*t.y;
+      ctx.globalAlpha = on(l) ? .95 : .95 * (1 - .9 * ef); ctx.fillStyle = l.fraud ? C.red : C.green;
+      ctx.beginPath(); ctx.arc(x, y, Math.min(3.2, .8 + l.w * .35), 0, 6.283); ctx.fill();
+    }
+    parts = parts.filter(p => p.t < 1);
+    for (const n of nodes) {
+      const a = onN(n) ? 1 : 1 - .82 * ef, sel = focus?.n === n;
+      ctx.globalAlpha = a;
+      if (n.group === 'victim') { ctx.fillStyle = C.green; ctx.globalAlpha = a * .75; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 6.283); ctx.fill(); continue; }
+      ctx.fillStyle = C.bg; ctx.strokeStyle = C.red; ctx.lineWidth = n.group === 'cash' ? 2.5 : 1.5;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 6.283); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(n.x, n.y, n.group === 'cash' ? n.r * .55 : n.r * .35, 0, 6.283); ctx.fill();
+      if (sel) { ctx.globalAlpha = .35 + .25 * Math.sin(performance.now() / 180); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 7, 0, 6.283); ctx.stroke(); }
+      if (focus && onN(n)) { ctx.globalAlpha = .7 * ef; ctx.fillStyle = C.fg; ctx.font = '11px Inter, Segoe UI, sans-serif'; ctx.fillText(n.label || n.id, n.x + n.r + 6, n.y + 4); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function frame(t) { if (!running) return; const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; draw(dt); raf = requestAnimationFrame(frame); }
+  function demoStep() {   // автопилот: по очереди раскрываем самые крупные дропы
+    const top = nodes.filter(n => n.group === 'mule1' || n.group === 'mule2').sort((a, b) => b.inn - a.inn).slice(0, 4);
+    if (top.length) select(top[demoK++ % top.length]);
+  }
+  SCREENS.net = {
+    async enter() {
+      cols(); const s = fitCanvas(cv); W = s.w; H = s.h;
+      if (!loaded) await load();
+      if (RM) { sim.tick(400); draw(0); return; }
+      sim.alpha(Math.max(sim.alpha(), .4));
+      running = true; last = 0; raf = requestAnimationFrame(frame);
+      clearInterval(demoTimer); demoTimer = setInterval(() => { if (demo && running) demoStep(); }, 8000);
+    },
+    demo() { setTimeout(demoStep, 3000); },
+    leave() { running = false; cancelAnimationFrame(raf); clearInterval(demoTimer); parts = []; }
   };
 })();
 </script>
