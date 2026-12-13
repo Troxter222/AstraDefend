@@ -152,11 +152,46 @@
   #atkWhy b { color:var(--red); font-weight:500; font-size:12px; letter-spacing:.18em; text-transform:uppercase; display:block; margin-bottom:6px; opacity:0; transition: opacity .5s; }
   #atkWhy.on b { opacity:1; }
 
+  /* экран 5 — схемы */
+  #schHead { position:absolute; left:8vw; top:96px; }
+  #schHead h1 { font-size:clamp(36px, 4vw, 60px); font-weight:200; letter-spacing:-.02em; }
+  #schHead p { margin-top:10px; color:var(--dim); font-size:15px; }
+  #schList { position:absolute; left:8vw; right:8vw; top:220px; bottom:100px; display:flex; flex-direction:column; justify-content:space-between; }
+  .sch { display:grid; grid-template-columns: 30px 230px 1fr 90px; align-items:center; gap:18px; opacity:0; transform:translateY(8px);
+         transition: opacity .5s var(--ease), transform .5s var(--ease); }
+  .sch.show { opacity:1; transform:none; }
+  .sch svg { width:22px; height:22px; stroke:var(--red); fill:none; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .sch .nm { font-size:16px; } .sch .ph { font-size:12.5px; color:var(--dim); margin-top:3px; line-height:1.35; }
+  .sch .tr { position:relative; height:100%; display:flex; align-items:center; }
+  .sch .tr i { display:block; height:6px; width:100%; border-radius:3px; background:var(--red); transform-origin:left; transform:scaleX(0); transition: transform .7s var(--ease); }
+  .sch.show .tr i { transform:scaleX(var(--k)); }
+  .sch .ct { text-align:right; font-size:28px; font-weight:200; }
+  .sch.zero { opacity:.35; } .sch.zero.show { opacity:.35; }
+
+  /* экран 4 — карта */
+  #mapSvg { position:absolute; inset:0; width:100%; height:100%; }
+  #mapSvg .land { fill:rgba(233,236,242,.025); stroke:rgba(233,236,242,.28); stroke-width:1; }
+  #mapSvg .mer { fill:rgba(233,236,242,.28); } #mapSvg .mer.cash { fill:var(--red); }
+  #mapSvg .arc { fill:none; stroke-width:1.4; stroke-linecap:round; transition: stroke-dashoffset 1.2s var(--ease); }
+  #mapSvg .arc.ok { stroke:rgba(233,236,242,.4); } #mapSvg .arc.bad { stroke:var(--red); stroke-width:2; }
+  #mapSvg .pulse { fill:none; stroke:var(--red); stroke-width:1.5; transform-box:fill-box; transform-origin:center; opacity:0; }
+  #mapSvg .pulse.on { animation: pulse 1.8s var(--ease) infinite; }
+  #mapSvg .dot { fill:var(--red); }
+  @keyframes pulse { 0% { opacity:.9; transform:scale(.3); } 100% { opacity:0; transform:scale(2.4); } }
+  #mapHead { position:absolute; left:8vw; top:96px; max-width:780px; pointer-events:none; }
+  #mapHead h1 { font-size:clamp(36px, 4vw, 60px); font-weight:200; letter-spacing:-.02em; }
+  #mapHead h1 em { font-style:normal; color:var(--red); }
+  #mapHead p { margin-top:10px; color:var(--dim); font-size:15px; line-height:1.5; }
+  #mapLegend { position:absolute; left:8vw; bottom:100px; font-size:12px; color:var(--dim); display:flex; gap:22px; }
+  #mapLegend i { display:inline-block; width:14px; height:2px; margin-right:8px; vertical-align:3px; }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
     .screen, .alert, #toast, #dots button { transition-duration: .01ms !important; }
-    .in, .wave.go, #phone.shake, #push.in6 { animation-duration: .01ms !important; }
+    .in, .wave.go, #phone.shake, #push.in6, #stamp.hit { animation-duration: .01ms !important; }
+    #mapSvg .pulse.on { animation: none !important; opacity:.6; }
+    #mapSvg .arc, .arow, .arow .bar i, .sch, .sch .tr i { transition-duration: .01ms !important; }
   }
 </style>
 </head>
@@ -191,6 +226,19 @@
   <div id="atkRules"></div>
   <div id="atkWhy"><b>объяснение ИИ</b><span id="atkWhyT"></span></div>
   <div id="stamp">ЗАБЛОКИРОВАНО ИИ</div>
+</section>
+
+<!-- 4. КАРТА -->
+<section class="screen" data-screen="map" data-title="Карта">
+  <svg id="mapSvg"></svg>
+  <div id="mapHead"><h1 id="mapH">Невозможные перемещения</h1><p id="mapP"></p></div>
+  <div id="mapLegend"><span><i style="background:var(--red)"></i>заблокировано</span><span><i style="background:rgba(233,236,242,.4)"></i>замечено, проверено</span><span><i style="background:var(--red);width:6px;height:6px;border-radius:50%;vertical-align:1px"></i>точка обнала</span></div>
+</section>
+
+<!-- 5. СХЕМЫ -->
+<section class="screen" data-screen="schemes" data-title="Схемы">
+  <div id="schHead"><h1 id="schH">Схемы мошенничества</h1><p id="schP"></p></div>
+  <div id="schList"></div>
 </section>
 
 <!-- 6. ЭТО БЫЛИ ВЫ? -->
@@ -651,6 +699,107 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
   SCREENS.attack = {
     async enter() { if (!data) await load(); timers.forEach(clearTimeout); timers = []; render(); play(); },
     leave() { timers.forEach(clearTimeout); timers = []; }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  5. СХЕМЫ
+(() => {
+  const ICON = {   // простые линейные иконки 24×24
+    to_mule: '<circle cx="5" cy="12" r="2.5"/><path d="M8 12h10M15 8l4 4-4 4"/>',
+    mule_out: '<path d="M3 7h12M12 4l3 3-3 3M9 17h12M18 14l3 3-3 3"/>',
+    cashout: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+    scam_shop: '<path d="M4 9l2-5h12l2 5M4 9v11h16V9M4 9h16M10 20v-6h4v6"/>',
+    card_test: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/>',
+    fail_split: '<path d="M12 3v7M12 10l-6 10M12 10l6 10M12 10v10"/>',
+    structuring: '<path d="M5 20V14M10 20V10M15 20V12M20 20V8M3 6h18" stroke-dasharray="2 2"/>',
+    mimicry: '<circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16"/>',
+    takeover: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/>',
+    night_big: '<path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/>',
+    new_cat_big: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z"/><path d="M16.5 14v6M13.5 17h6"/>',
+    same_attack: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/>',
+    anomaly: '<path d="M3 17l5-5 4 4 8-9"/><circle cx="20" cy="7" r="1.5"/>'};
+  let done = false, timers = [];
+  async function build() {
+    const s = STATS || await statsP; if (!s?.rules) throw new Error('нет статистики');
+    const rows = Object.entries(s.rules).sort((a, b) => b[1] - a[1]).slice(0, 10), max = Math.max(1, ...rows.map(r => r[1]));
+    const total = rows.reduce((a, r) => a + r[1], 0);
+    $('#schH').innerHTML = `<span style="color:var(--red)">${rows.length}</span> схем мошенничества`;
+    $('#schP').textContent = `${fmt(s.flagged)} заблокированных операций · ${fmt(total)} срабатываний правил · одна операция может попасть под несколько схем`;
+    $('#schList').innerHTML = rows.map(([k, n]) => {
+      const ph = (s.rule_text?.[k] || '').replace(/\s*\(.*\)$/, '');
+      return `<div class="sch ${n ? '' : 'zero'}"><svg viewBox="0 0 24 24">${ICON[k] || ICON.anomaly}</svg>
+        <div><div class="nm">${esc(RULE_RU[k] || k)}</div></div>
+        <div><div class="tr"><i style="--k:${Math.max(.004, n / max).toFixed(3)}"></i></div><div class="ph">${esc(ph.charAt(0).toUpperCase() + ph.slice(1))}</div></div>
+        <div class="ct num">${fmt(n)}</div></div>`; }).join('');
+    done = true;
+  }
+  SCREENS.schemes = {
+    async enter() {
+      if (!done) await build();
+      timers.forEach(clearTimeout); timers = [];
+      const els = [...document.querySelectorAll('.sch')]; els.forEach(e => e.classList.remove('show'));
+      void document.body.offsetWidth;
+      els.forEach((e, i) => timers.push(setTimeout(() => e.classList.add('show'), RM ? 0 : 150 + i * 70)));
+    },
+    leave() { timers.forEach(clearTimeout); timers = []; }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  4. КАРТА
+(() => {
+  const svg = d3.select('#mapSvg');
+  let geo = null, M = null, timers = [], drawnFor = '';
+  const clear = () => { timers.forEach(clearTimeout); timers = []; };
+  async function load() {
+    const [g, m] = await Promise.all([
+      fetch('/static/data/uzbekistan.geo.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      api('/api/map')]);
+    geo = g; M = m;
+    if (!M?.merchants?.length && !M?.travels?.length) throw new Error('empty');
+  }
+  function draw() {
+    const w = innerWidth, h = innerHeight; svg.selectAll('*').remove(); drawnFor = w + 'x' + h;
+    const pts = {type: 'MultiPoint', coordinates: M.merchants.map(m => [m.lon, m.lat]).concat(M.travels.flatMap(t => [[t.from_[1], t.from_[0]], [t.to[1], t.to[0]]]))};
+    const proj = d3.geoMercator().fitExtent([[w * .4, h * .26], [w * .95, h * .86]], geo || pts);
+    const path = d3.geoPath(proj);
+    if (geo) svg.append('g').selectAll('path').data(geo.features).join('path').attr('class', 'land').attr('d', path);
+    svg.append('g').selectAll('circle').data(M.merchants).join('circle')
+      .attr('class', d => 'mer' + (d.cashout ? ' cash' : '')).attr('r', d => d.cashout ? 3.2 : 1.6)
+      .attr('cx', d => proj([d.lon, d.lat])[0]).attr('cy', d => proj([d.lon, d.lat])[1]);
+    const tr = M.travels.slice().sort((a, b) => (b.flagged - a.flagged) || (b.km - a.km)).slice(0, 60);
+    const gA = svg.append('g'), gP = svg.append('g');
+    tr.forEach((t, i) => {
+      const [x1, y1] = proj([t.from_[1], t.from_[0]]), [x2, y2] = proj([t.to[1], t.to[0]]);
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2 - Math.hypot(x2 - x1, y2 - y1) * .3;
+      const p = gA.append('path').attr('class', 'arc ' + (t.flagged ? 'bad' : 'ok')).attr('d', `M${x1},${y1} Q${mx},${my} ${x2},${y2}`);
+      const L = p.node().getTotalLength() || 1;
+      p.attr('stroke-dasharray', L).attr('stroke-dashoffset', RM ? 0 : L);
+      t._p = p; t._end = [x2, y2];
+      if (t.flagged) { gP.append('circle').attr('class', 'dot').attr('r', 2.5).attr('cx', x2).attr('cy', y2);
+        t._pulse = gP.append('circle').attr('class', 'pulse').attr('r', 9).attr('cx', x2).attr('cy', y2); }
+    });
+    const fast = M.travels.slice().sort((a, b) => b.speed - a.speed)[0];
+    $('#mapH').innerHTML = `<em>${fmt(M.travels.length)}</em> невозможных перемещений`;
+    $('#mapP').textContent = fast
+      ? `Одна карта в двух городах сразу: ${fmt(fast.km)} км за ${fmtGap(fast)} — это ${fmt(fast.speed)} км/ч. Так выглядит украденная карта.`
+      : 'Перемещения, физически невозможные для одного человека.';
+    return tr;
+  }
+  function fmtGap(t) { const s = Math.max(1, (new Date(t.t2.replace(' ', 'T')) - new Date(t.t1.replace(' ', 'T'))) / 1000);
+    return s < 120 ? `${Math.round(s)} с` : s < 7200 ? `${Math.round(s / 60)} мин` : `${(s / 3600).toFixed(1).replace('.', ',')} ч`; }
+  function animate(tr) {
+    tr.forEach((t, i) => timers.push(setTimeout(() => {
+      t._p.attr('stroke-dashoffset', 0);
+      if (t._pulse) timers.push(setTimeout(() => { t._pulse.classed('on', true); }, 1100));
+    }, RM ? 0 : 300 + i * 60)));
+  }
+  SCREENS.map = {
+    async enter() { if (!M) await load(); clear(); const tr = draw(); requestAnimationFrame(() => requestAnimationFrame(() => animate(tr))); },
+    leave() { clear(); svg.selectAll('.pulse').classed('on', false); }
   };
 })();
 </script>
