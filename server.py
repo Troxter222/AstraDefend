@@ -114,7 +114,14 @@ def index():
 # ---- read-only дополнения для презентационного фронта (офлайн-статика, запасной интерфейс, лента для частиц)
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "web")), name="static")
+# относительные пути index.html (vendor/…, data/…) работают и с сервера, и при открытии файла напрямую
+app.mount("/vendor", StaticFiles(directory=os.path.join(HERE, "web", "vendor")), name="vendor")
+app.mount("/data", StaticFiles(directory=os.path.join(HERE, "web", "data")), name="webdata")
+# страница, открытая файлом или через Live Server, тоже достучится до API
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
 
 
 @app.get("/classic")

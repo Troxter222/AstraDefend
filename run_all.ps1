@@ -31,6 +31,12 @@ if (Test-Path "$root\scored_stage1.csv") { & $py llm_detective.py --stage 1 --ou
 
 Write-Host "== Сабмит: $root\team_${Team}_stage${Stage}.csv" -ForegroundColor Green
 if ($NoServer) { exit 0 }
-Write-Host "== Открывайте http://localhost:$Port"
+# порт занят (например, сервер уже запущен) -> берём следующий свободный
+while (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Write-Host "порт $Port занят, пробую $($Port + 1)" -ForegroundColor Yellow; $Port++
+}
+Write-Host "== Открывайте http://localhost:$Port  (старый интерфейс: /classic)" -ForegroundColor Green
+# браузер откроется сам, когда сервер успеет подняться
+Start-Process cmd -ArgumentList "/c timeout /t 5 >nul & start http://localhost:$Port/" -WindowStyle Hidden
 $env:AF_OUT = $root; $env:AF_STAGE = "$Stage"
 & $py -m uvicorn server:app --host 0.0.0.0 --port $Port

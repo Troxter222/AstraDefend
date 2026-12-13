@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AstraDefend</title>
 <link rel="icon" href="data:,">
-<script src="/static/vendor/d3.min.js"></script>
+<script src="vendor/d3.min.js"></script>
 <style>
   :root { --bg:#0B0D12; --red:#FF3B5C; --green:#3DDC97; --blue:#2F80ED; --fg:#E9ECF2; --dim:rgba(233,236,242,.46); --line:rgba(233,236,242,.10);
           --ease:cubic-bezier(.2,.8,.2,1); }
@@ -185,6 +185,31 @@
   #mapLegend { position:absolute; left:8vw; bottom:100px; font-size:12px; color:var(--dim); display:flex; gap:22px; }
   #mapLegend i { display:inline-block; width:14px; height:2px; margin-right:8px; vertical-align:3px; }
 
+  #noserver { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:40; width:min(560px, 90vw); padding:22px 26px; border-left:2px solid var(--red);
+              background:rgba(11,13,18,.94); font-size:14px; line-height:1.7; color:var(--dim); }
+  #noserver b { display:block; color:var(--fg); font-size:18px; font-weight:500; margin-bottom:6px; }
+  #noserver code { color:var(--fg); font-family:Consolas, monospace; font-size:13px; }
+
+  /* экран 7 — итог */
+  #endWrap { position:absolute; left:8vw; right:8vw; top:110px; bottom:110px; display:flex; flex-direction:column; justify-content:space-between; }
+  #endWrap h1 { font-size:clamp(34px, 3.6vw, 56px); font-weight:200; letter-spacing:-.02em; max-width:900px; line-height:1.1; }
+  #endWrap h1 em { font-style:normal; color:var(--green); }
+  #kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:3vw; }
+  .kpi { border-top:1px solid var(--line); padding-top:18px; opacity:0; transform:translateY(14px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+  .kpi.show { opacity:1; transform:none; }
+  .kpi .v { font-size:clamp(40px, 4.6vw, 76px); font-weight:200; letter-spacing:-.03em; line-height:1; }
+  .kpi .l { margin-top:12px; font-size:13px; color:var(--dim); line-height:1.5; }
+  .kpi.g .v { color:var(--green); } .kpi.r .v { color:var(--red); } .kpi.b .v { color:var(--blue); }
+  #pipe { position:relative; display:grid; grid-template-columns:repeat(4, 1fr); gap:3vw; }
+  #pipe::before { content:""; position:absolute; left:0; right:0; top:5px; height:1px; background:var(--line); }
+  #pipe .run { position:absolute; top:2px; left:0; width:7px; height:7px; border-radius:50%; background:var(--blue); box-shadow:0 0 12px var(--blue); opacity:0; }
+  #pipe.on .run { animation: run 3.2s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes run { 0% { opacity:0; transform:translateX(0); } 8% { opacity:1; } 92% { opacity:1; } 100% { opacity:0; transform:translateX(calc(84vw - 8px)); } }
+  .stp { position:relative; padding-top:26px; opacity:0; transform:translateY(10px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+  .stp.show { opacity:1; transform:none; }
+  .stp::before { content:""; position:absolute; left:0; top:2px; width:7px; height:7px; border-radius:50%; background:var(--fg); }
+  .stp b { font-size:16px; font-weight:500; } .stp p { margin-top:6px; font-size:13px; color:var(--dim); line-height:1.5; }
+
   /*SCREEN_STYLES*/
 
   @media (prefers-reduced-motion: reduce) {
@@ -270,6 +295,20 @@
   </div>
 </section>
 
+<!-- 7. ИТОГ -->
+<section class="screen" data-screen="end" data-title="Итог">
+  <div id="endWrap">
+    <h1>Ловим мошенников — <em>не мешая честным клиентам</em></h1>
+    <div id="kpis"></div>
+    <div id="pipe"><i class="run"></i>
+      <div class="stp"><b>Правила ядра</b><p>12 схем, у каждой понятная причина. Именно они решают, блокировать ли операцию.</p></div>
+      <div class="stp"><b>Детектор аномалий</b><p>+1 балл к риску, только если флагов ≤1,5% и все жалобы по-прежнему пойманы.</p></div>
+      <div class="stp"><b>Объяснение ИИ</b><p>Человеческим языком: почему операция подозрительна. Без ключа — понятный текст правил.</p></div>
+      <div class="stp"><b>Алерт в Click</b><p>Блокировка или вопрос клиенту «Это были вы?» за секунду.</p></div>
+    </div>
+  </div>
+</section>
+
 <!--SCREENS-->
 
 <div id="nav"><div id="dots"></div><div id="title"></div></div>
@@ -282,7 +321,20 @@ const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = s => document.querySelector(s);
 const fmt = n => n == null || isNaN(n) ? '—' : Math.round(n).toLocaleString('ru-RU');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api = (p, o) => fetch(p, o).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+// сервер API: тот же адрес, а если страницу открыли файлом или через Live Server — локальный сервер на :8000
+let BASE = '';
+const BASE_P = (async () => {
+  const cand = [''];
+  if (location.protocol === 'file:' || location.port !== '8000') cand.push('http://localhost:8000', 'http://127.0.0.1:8000');
+  if (location.protocol === 'file:') cand.shift();
+  for (const b of cand) {
+    try { const r = await fetch(b + '/api/stats', {cache: 'no-store'}); if (r.ok) { BASE = b; return b; } } catch (e) {}
+  }
+  document.body.insertAdjacentHTML('beforeend', `<div id="noserver"><b>Нет связи с сервером AstraDefend</b>
+    Запустите <code>run_all.cmd</code> (или <code>python -m uvicorn server:app --port 8000</code>) и откройте <code>http://localhost:8000</code></div>`);
+  throw new Error('no server');
+})();
+const api = (p, o) => BASE_P.then(b => fetch(b + p, o)).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 const C = { bg:'#0B0D12', red:'#FF3B5C', green:'#3DDC97', blue:'#2F80ED', fg:'#E9ECF2' };
 const RULE_RU = {to_mule:'перевод дропу', mule_out:'пересылка дропа', cashout:'обнал', scam_shop:'скам-магазин', card_test:'тест карты',
   fail_split:'отказ и дробление', structuring:'дробление под лимит', mimicry:'мимикрия', takeover:'захват аккаунта', night_big:'ночь, крупная сумма',
@@ -756,7 +808,7 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
   const clear = () => { timers.forEach(clearTimeout); timers = []; };
   async function load() {
     const [g, m] = await Promise.all([
-      fetch('/static/data/uzbekistan.geo.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      BASE_P.catch(() => '').then(b => fetch(location.protocol === 'file:' ? b + '/data/uzbekistan.geo.json' : 'data/uzbekistan.geo.json')).then(r => r.ok ? r.json() : null).catch(() => null),
       api('/api/map')]);
     geo = g; M = m;
     if (!M?.merchants?.length && !M?.travels?.length) throw new Error('empty');
@@ -782,6 +834,13 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
       if (t.flagged) { gP.append('circle').attr('class', 'dot').attr('r', 2.5).attr('cx', x2).attr('cy', y2);
         t._pulse = gP.append('circle').attr('class', 'pulse').attr('r', 9).attr('cx', x2).attr('cy', y2); }
     });
+    // подписи городов: только география для ориентира, в логике не участвуют
+    const CITIES = [['Ташкент', 69.28, 41.31], ['Самарканд', 66.96, 39.65], ['Бухара', 64.42, 39.77], ['Нукус', 59.61, 42.46],
+      ['Фергана', 71.78, 40.38], ['Наманган', 71.67, 41.0], ['Андижан', 72.34, 40.78], ['Карши', 65.79, 38.86], ['Термез', 67.28, 37.22], ['Ургенч', 60.63, 41.55]];
+    const gC = svg.append('g');
+    CITIES.forEach(([n, lon, lat]) => { const [x, y] = proj([lon, lat]); if (x < w * .36 || x > w || y < 0 || y > h) return;
+      gC.append('circle').attr('cx', x).attr('cy', y).attr('r', 1.6).attr('fill', 'rgba(233,236,242,.5)');
+      gC.append('text').attr('x', x + 6).attr('y', y - 6).attr('fill', 'rgba(233,236,242,.42)').attr('font-size', 11).attr('letter-spacing', '.06em').text(n); });
     const fast = M.travels.slice().sort((a, b) => b.speed - a.speed)[0];
     $('#mapH').innerHTML = `<em>${fmt(M.travels.length)}</em> невозможных перемещений`;
     $('#mapP').textContent = fast
@@ -800,6 +859,33 @@ function toggleDemo() { demo = !demo; demoT0 = performance.now(); $('#demoBtn').
   SCREENS.map = {
     async enter() { if (!M) await load(); clear(); const tr = draw(); requestAnimationFrame(() => requestAnimationFrame(() => animate(tr))); },
     leave() { clear(); svg.selectAll('.pulse').classed('on', false); }
+  };
+})();
+</script>
+
+<script>
+// =====================================================================================  7. ИТОГ
+(() => {
+  let timers = [];
+  SCREENS.end = {
+    async enter() {
+      const s = STATS || await statsP; if (!s) throw new Error('нет статистики');
+      const pct = (s.rate * 100).toLocaleString('ru-RU', {maximumFractionDigits: 2});
+      const K = [
+        ['r', s.flagged, `операций заблокировано — это всего ${pct}% потока: честные клиенты почти не замечают защиту`],
+        ['g', s.amount_flagged / 1e6, 'млн сум не ушли мошенникам', 1],
+        ['b', s.complaints ? `${s.complaints_caught}/${s.complaints}` : '—', 'жалоб клиентов: по ним в окне [−4; +1] день есть заблокированная операция'],
+        ['', s.mules + s.cashout_merchants + s.scam_shops, `точек схем найдено: ${s.mules} дропов, ${s.cashout_merchants} мерчантов обнала, ${s.scam_shops} скам-магазинов`]];
+      $('#kpis').innerHTML = K.map(([c, v, l], i) => `<div class="kpi ${c}"><div class="v num" data-i="${i}">0</div><div class="l">${esc(l)}</div></div>`).join('');
+      timers.forEach(clearTimeout); timers = [];
+      document.querySelectorAll('.kpi').forEach((el, i) => timers.push(setTimeout(() => {
+        el.classList.add('show'); const v = el.querySelector('.v'), [, val, , dec] = K[i];
+        typeof val === 'number' ? countUp(v, val, 1400, dec || 0) : (v.textContent = val);
+      }, RM ? 0 : 200 + i * 80)));
+      document.querySelectorAll('.stp').forEach((el, i) => { el.classList.remove('show'); timers.push(setTimeout(() => el.classList.add('show'), RM ? 0 : 900 + i * 80)); });
+      timers.push(setTimeout(() => !RM && $('#pipe').classList.add('on'), 1400));
+    },
+    leave() { timers.forEach(clearTimeout); timers = []; $('#pipe').classList.remove('on'); }
   };
 })();
 </script>
