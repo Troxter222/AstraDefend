@@ -23,7 +23,7 @@ import pandas as pd
 
 LEVELS = ["Лёгкий", "Простой", "Подозрительный"]
 HARD = 3.0      # порог «Подозрительный»
-SOFT = 1.5      # порог «Простой»
+SOFT = 1.0      # порог «Простой» (уточнить у клиента); на is_fraud не влияет
 
 RULES = {
     "to_mule":     (3.0, "перевод на транзитный счёт (дроп): он получает крупные суммы от ≥3 разных людей и почти всё пересылает дальше за 3 часа"),
@@ -165,7 +165,8 @@ def features(df, merchants):
     df["ok"] = df["status"].eq("success")
     df["online"] = df["is_pay"] & df["latitude"].isna()
     df["cp"] = np.where(df["is_pay"], "M:" + df["merchant_id"].fillna("?"), "C:" + df["recipient_id"].fillna("?"))
-    df["t"] = (df["timestamp"].astype("int64") // 10 ** 9).astype(np.int64)
+    # секунды от эпохи — не через astype(int64): в pandas 3 единица datetime может быть us, а не ns
+    df["t"] = ((df["timestamp"] - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)).astype(np.int64)
 
     # норма клиента = медиана успешных операций по всей доступной истории (робастна к единичным выбросам)
     gmed = df.loc[df.ok, "amount"].median()
